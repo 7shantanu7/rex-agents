@@ -152,7 +152,7 @@ func TestBlinkHidesNeedsYouMark(t *testing.T) {
 	if len([]rune(on[0])) != len([]rune(off[0])) {
 		t.Fatalf("layout moved: %q vs %q", on[0], off[0])
 	}
-	if h := ansi.Strip(HeaderBlink(ss, 30, true)); strings.Contains(h, "▲") || !strings.Contains(h, "✔1") {
+	if h := ansi.Strip(HeaderOpts(ss, 30, "agents", true)); strings.Contains(h, "▲") || !strings.Contains(h, "✔1") {
 		t.Fatalf("header %q", h)
 	}
 }

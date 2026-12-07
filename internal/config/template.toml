@@ -10,6 +10,7 @@
 #   rex-mission-control line.
 
 [list]
+title = "agents"        # the name at the top of the list; "" for none
 blink = true            # blink the ▲ of sessions that need you
 blink_ms = 600          # how long each blink phase lasts, 200 or more
 show_age = true         # how long each session has been in its state

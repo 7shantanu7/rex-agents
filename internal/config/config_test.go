@@ -31,7 +31,7 @@ func TestMissingFileGivesDefaults(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	d := Default()
 	if !d.List.Blink || d.List.BlinkMS != 600 || !d.List.ShowAge || !d.List.ShowProject || !d.List.ShowIdle ||
-		d.List.Compact || d.List.EscQuits || d.List.RefreshSeconds != 30 {
+		d.List.Compact || d.List.EscQuits || d.List.RefreshSeconds != 30 || d.List.Title != "agents" {
 		t.Fatalf("list %+v", d.List)
 	}
 	if d.Dock.Width != 0.2 || d.Dock.MaxShare != 0.5 || !d.Hosts.IncludeRemote || len(d.Hosts.Skip) != 0 {

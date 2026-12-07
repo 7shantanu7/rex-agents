@@ -31,14 +31,15 @@ type Config struct {
 }
 
 type List struct {
-	Blink          bool `toml:"blink"`
-	BlinkMS        int  `toml:"blink_ms"`
-	ShowAge        bool `toml:"show_age"`
-	ShowProject    bool `toml:"show_project"`
-	ShowIdle       bool `toml:"show_idle"`
-	Compact        bool `toml:"compact"`
-	EscQuits       bool `toml:"esc_quits"`
-	RefreshSeconds int  `toml:"refresh_seconds"`
+	Title          string `toml:"title"`
+	Blink          bool   `toml:"blink"`
+	BlinkMS        int    `toml:"blink_ms"`
+	ShowAge        bool   `toml:"show_age"`
+	ShowProject    bool   `toml:"show_project"`
+	ShowIdle       bool   `toml:"show_idle"`
+	Compact        bool   `toml:"compact"`
+	EscQuits       bool   `toml:"esc_quits"`
+	RefreshSeconds int    `toml:"refresh_seconds"`
 }
 
 type Dock struct {
@@ -65,7 +66,7 @@ type Colors struct {
 
 func Default() Config {
 	return Config{
-		List:  List{Blink: true, BlinkMS: 600, ShowAge: true, ShowProject: true, ShowIdle: true, RefreshSeconds: 30},
+		List:  List{Title: "agents", Blink: true, BlinkMS: 600, ShowAge: true, ShowProject: true, ShowIdle: true, RefreshSeconds: 30},
 		Dock:  Dock{Width: 0.2, MaxShare: 0.5},
 		Hosts: Hosts{IncludeRemote: true},
 		Colors: Colors{

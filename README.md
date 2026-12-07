@@ -3,7 +3,7 @@
 Every Claude Code session you run in [Rex](https://rex.superlogical.com), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
 
 ```
- mission         ▲1 ✔2 ●1
+ agents          ▲1 ✔2 ●1
 ─────────────────────────
 ▌ ▲ Fix the login redi… 2m
 ▌   api
@@ -61,6 +61,7 @@ Run `mission config init` to write `~/.config/rex-mission-control/config.toml` (
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `list.title` | `"agents"` | The name at the top of the list. `""` shows only the counts. |
 | `list.blink` | `true` | Blink the ▲ of sessions that need you. |
 | `list.blink_ms` | `600` | How long each blink phase lasts. |
 | `list.show_age` | `true` | Show how long each session has been in its state. |

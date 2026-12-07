@@ -351,7 +351,7 @@ func (a *App) listOpts() ListOpts {
 }
 
 func (a *App) View() string {
-	head := []string{HeaderBlink(a.sessions, a.width, a.blinkOff), Rule(a.width)}
+	head := []string{HeaderOpts(a.sessions, a.width, a.cfg.Settings.List.Title, a.blinkOff), Rule(a.width)}
 	opts := a.listOpts()
 	if !a.loaded {
 		return strings.Join(append(head, dim.Render(runewidthTruncate("  Loading…", a.width))), "\n")

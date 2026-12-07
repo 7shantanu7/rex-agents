@@ -132,13 +132,16 @@ func RenderLinesOpts(ss []model.Session, offline map[string]error, width, cursor
 	return lines, idx
 }
 
-// Header is the title line: "mission" on the left, a count per state on the
-// right (▲1 ✔2 ●1). The counts go when they don't fit. It fits in width cells.
-func Header(ss []model.Session, width int) string { return HeaderBlink(ss, width, false) }
+// Header is the title line: the title (list.title, "agents" by default) on
+// the left, a count per state on the right (▲1 ✔2 ●1). The counts go when
+// they don't fit. It fits in width cells.
+func Header(ss []model.Session, width int) string {
+	return HeaderOpts(ss, width, config.Default().List.Title, false)
+}
 
-// HeaderBlink is Header with the blink phase: when blinkOff is true, the ▲
-// of the "needs you" count is drawn as a space.
-func HeaderBlink(ss []model.Session, width int, blinkOff bool) string {
+// HeaderOpts is Header with a title of its own ("" for none) and the blink
+// phase: when blinkOff is true, the ▲ of the "needs you" count is a space.
+func HeaderOpts(ss []model.Session, width int, titleText string, blinkOff bool) string {
 	var counts [5]int
 	for _, s := range ss {
 		counts[s.State]++
@@ -155,7 +158,10 @@ func HeaderBlink(ss []model.Session, width int, blinkOff bool) string {
 			styled = append(styled, stateStyle(st).Render(p))
 		}
 	}
-	name := " mission"
+	name := ""
+	if titleText != "" {
+		name = " " + titleText
+	}
 	right := strings.Join(plainParts, " ") + " "
 	gap := width - runewidth.StringWidth(name) - runewidth.StringWidth(right)
 	if len(plainParts) == 0 || gap < 1 {

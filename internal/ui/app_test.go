@@ -96,7 +96,7 @@ func TestViewFitsPaneHeightAndKeepsHeader(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 6})
 	a.Update(host("", nil, ss...))
 	lines := strings.Split(a.View(), "\n")
-	if len(lines) > 6 || !strings.Contains(ansi.Strip(lines[0]), "mission") || !strings.Contains(ansi.Strip(a.View()), "▲") {
+	if len(lines) > 6 || !strings.Contains(ansi.Strip(lines[0]), "agents") || !strings.Contains(ansi.Strip(a.View()), "▲") {
 		t.Fatalf("view %d lines:\n%s", len(lines), a.View())
 	}
 }
@@ -142,7 +142,7 @@ func TestClickOnCardSecondLineSelectsIt(t *testing.T) {
 func TestHeaderShowsCountsCompactly(t *testing.T) {
 	ss := []model.Session{{State: model.Blocked}, {State: model.Done}, {State: model.Done}}
 	h := ansi.Strip(Header(ss, 30))
-	if !strings.Contains(h, "mission") || !strings.Contains(h, "▲1") || !strings.Contains(h, "✔2") || strings.Contains(h, "needs you") {
+	if !strings.Contains(h, "agents") || strings.Contains(h, "mission") || !strings.Contains(h, "▲1") || !strings.Contains(h, "✔2") || strings.Contains(h, "needs you") {
 		t.Fatalf("header %q", h)
 	}
 }
@@ -287,5 +287,23 @@ func TestReloadErrorNamesFileNotFolder(t *testing.T) {
 	a.key("r")
 	if strings.Contains(a.status, filepath.Dir(p)) || !strings.HasPrefix(a.status, "config.toml") {
 		t.Fatalf("status %q", a.status)
+	}
+}
+
+// list.title names the header; empty leaves only the counts.
+func TestHeaderTitleSetting(t *testing.T) {
+	ss := []model.Session{{State: model.Done}}
+	if h := ansi.Strip(HeaderOpts(ss, 30, "claude", false)); !strings.HasPrefix(h, " claude") || !strings.Contains(h, "✔1") {
+		t.Fatalf("header %q", h)
+	}
+	if h := ansi.Strip(HeaderOpts(ss, 30, "", false)); strings.TrimSpace(h) != "✔1" {
+		t.Fatalf("empty title header %q", h)
+	}
+	c := config.Default()
+	c.List.Title = "ops"
+	a := newConfiguredApp(t, c, false)
+	a.Update(allMsg(nil))
+	if v := ansi.Strip(a.View()); !strings.HasPrefix(v, " ops") {
+		t.Fatalf("view %q", v)
 	}
 }
