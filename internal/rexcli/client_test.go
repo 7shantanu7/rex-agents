@@ -159,3 +159,39 @@ func TestForeground(t *testing.T) {
 		t.Fatalf("got %q %q %v", got, cwd, err)
 	}
 }
+
+// A multi-line argument (the snapshot script) is not repeated in errors.
+func TestExecRunnerErrorLeavesOutScripts(t *testing.T) {
+	_, err := ExecRunner{Bin: "/bin/sh"}.Run(context.Background(), "-c", "echo boom >&2; exit 3\n# the rest of a long script")
+	if err == nil || strings.Contains(err.Error(), "long script") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestSnapshotParsesLuaOutput(t *testing.T) {
+	f := &FakeRunner{Handler: func(args []string) ([]byte, error, bool) {
+		if len(args) > 2 && args[2] == "do" {
+			return fixture(t, "snapshot_linux.json"), nil, true
+		}
+		return nil, nil, false
+	}}
+	got, err := (Client{R: f, Host: "Oracle_Server"}).Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != "session:R" || len(got[0].Blocks) != 2 || len(got[1].Blocks) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	b := got[0].Blocks[0]
+	if b.Block.ID != "block:R1" || b.Block.WindowID != "window:RW" || len(b.Records) != 1 || b.Records[0].State != "working" ||
+		b.Title != "Virtual machine definition" || b.Pwd != "/home/ubuntu/api" || b.FgCwd != "/home/ubuntu/api" {
+		t.Fatalf("block %+v", b)
+	}
+	// On Linux the claude process names itself after its version.
+	if b.FgName != "claude" {
+		t.Fatalf("foreground name %q", b.FgName)
+	}
+	if len(got[0].Blocks[1].Records) != 0 {
+		t.Fatalf("empty records {} not empty: %+v", got[0].Blocks[1])
+	}
+}

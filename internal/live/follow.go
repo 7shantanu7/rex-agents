@@ -13,20 +13,25 @@ import (
 	"rex-mission-control/internal/rexcli"
 )
 
-// Streamer opens one session's event stream (one JSON object per line).
+// Streamer opens one server's event stream (one JSON object per line).
 type Streamer interface {
-	Stream(ctx context.Context, host, sessionID string) (io.ReadCloser, error)
+	Stream(ctx context.Context, host string) (io.ReadCloser, error)
 }
 
-// ExecStreamer runs `rex [-S host] events -s ID --json`.
+// ExecStreamer runs `rex [-S host] events --all --json`: every event on the
+// server, every session's included, over one connection.
 type ExecStreamer struct{}
 
-func (ExecStreamer) Stream(ctx context.Context, host, sessionID string) (io.ReadCloser, error) {
-	args := []string{"events", "-s", sessionID, "--json"}
+func streamArgs(host string) []string {
+	args := []string{"events", "--all", "--json"}
 	if host != "" {
 		args = append([]string{"-S", host}, args...)
 	}
-	cmd := exec.CommandContext(ctx, rexcli.RexPath(), args...)
+	return args
+}
+
+func (ExecStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
+	cmd := exec.CommandContext(ctx, rexcli.RexPath(), streamArgs(host)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -83,6 +88,7 @@ var relevantBlockEvents = map[string]bool{
 // connects and disconnects are not: every rex call makes them, including ours.
 func IsRelevant(line []byte) bool {
 	var ev struct {
+		Type    string `json:"type"`
 		Payload struct {
 			Event struct {
 				Type    string `json:"type"`
@@ -95,6 +101,9 @@ func IsRelevant(line []byte) bool {
 	if json.Unmarshal(line, &ev) != nil {
 		return false
 	}
+	if ev.Type == "session_created" || ev.Type == "session_destroyed" {
+		return true
+	}
 	switch e := ev.Payload.Event; e.Type {
 	case "block_created", "block_closed":
 		return true
@@ -104,10 +113,10 @@ func IsRelevant(line []byte) bool {
 	return false
 }
 
-// Follow watches every given session on one host. It sends Changed (debounced)
-// when something relevant happens and after each reconnect, and Down when a
+// Follow watches one host with one event stream. It sends Changed (debounced)
+// when something relevant happens and after each reconnect, and Down when the
 // stream drops. It stops when ctx ends.
-func Follow(ctx context.Context, s Streamer, host string, sessions []string, o Options) <-chan Signal {
+func Follow(ctx context.Context, s Streamer, host string, o Options) <-chan Signal {
 	o.defaults()
 	out := make(chan Signal, 16)
 	poke := make(chan struct{}, 1)
@@ -119,13 +128,11 @@ func Follow(ctx context.Context, s Streamer, host string, sessions []string, o O
 	}
 
 	var wg sync.WaitGroup
-	for _, id := range sessions {
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
-			followOne(ctx, s, host, id, o, poke, send)
-		}(id)
-	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		followHost(ctx, s, host, o, poke, send)
+	}()
 
 	wg.Add(1)
 	go func() { // debouncer
@@ -145,14 +152,14 @@ func Follow(ctx context.Context, s Streamer, host string, sessions []string, o O
 			}
 		}
 	}()
-	// Close out once every follower and the debouncer have stopped, so a
-	// reader ranging over it ends too. Followers stop only after their
+	// Close out once the follower and the debouncer have stopped, so a
+	// reader ranging over it ends too. The follower stops only after its
 	// stream's process is closed and waited for.
 	go func() { wg.Wait(); close(out) }()
 	return out
 }
 
-func followOne(ctx context.Context, s Streamer, host, id string, o Options, poke chan<- struct{}, send func(Signal)) {
+func followHost(ctx context.Context, s Streamer, host string, o Options, poke chan<- struct{}, send func(Signal)) {
 	trigger := func() {
 		select {
 		case poke <- struct{}{}:
@@ -160,7 +167,7 @@ func followOne(ctx context.Context, s Streamer, host, id string, o Options, poke
 		}
 	}
 	for attempt := 0; ctx.Err() == nil; attempt++ {
-		rc, err := s.Stream(ctx, host, id)
+		rc, err := s.Stream(ctx, host)
 		if err == nil {
 			if attempt > 0 {
 				trigger() // we may have missed changes while down

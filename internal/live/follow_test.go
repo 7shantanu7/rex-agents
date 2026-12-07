@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ type fakeStreamer struct {
 	calls   int
 }
 
-func (f *fakeStreamer) Stream(ctx context.Context, host, sessionID string) (io.ReadCloser, error) {
+func (f *fakeStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
 	f.mu.Lock()
 	i := f.calls
 	f.calls++
@@ -60,11 +61,16 @@ func TestIsRelevant(t *testing.T) {
 			t.Fatalf("%s counted as relevant (would make the list refresh itself)", n)
 		}
 	}
+	if IsRelevant([]byte(`{"type":"client_joined","payload":{}}`)) {
+		t.Fatal("client_joined counted as relevant: every rex call makes one")
+	}
 	for _, s := range []string{
 		`{"type":"session_event","payload":{"event":{"type":"block_created","payload":{}}}}`,
 		`{"type":"session_event","payload":{"event":{"type":"block_closed","payload":{}}}}`,
 		`{"type":"session_event","payload":{"event":{"type":"block_event","payload":{"name":"title_changed"}}}}`,
 		`{"type":"session_event","payload":{"event":{"type":"block_event","payload":{"name":"program_status_removed"}}}}`,
+		`{"type":"session_created","payload":{"session_id":"session:N"}}`,
+		`{"type":"session_destroyed","payload":{"session_id":"session:N"}}`,
 	} {
 		if !IsRelevant([]byte(s)) {
 			t.Fatalf("not relevant: %s", s)
@@ -76,7 +82,7 @@ func TestFollowReconnectsAfterEOF(t *testing.T) {
 	fs := &fakeStreamer{streams: [][]byte{{}, line(t, "status_changed.json")}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := Follow(ctx, fs, "Oracle_Server", []string{"session:S"}, Options{Debounce: 10 * time.Millisecond, Backoff: []time.Duration{time.Millisecond}})
+	ch := Follow(ctx, fs, "Oracle_Server", Options{Debounce: 10 * time.Millisecond, Backoff: []time.Duration{time.Millisecond}})
 	var got []Signal
 	for len(got) < 3 {
 		s, ok := recv(t, ch, 2*time.Second)
@@ -107,7 +113,7 @@ func TestFollowReportsDownOnStreamError(t *testing.T) {
 	fs := &fakeStreamer{errs: []error{errors.New("ssh: connection refused")}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := Follow(ctx, fs, "Oracle_Server", []string{"session:S"}, Options{Debounce: 10 * time.Millisecond, Backoff: []time.Duration{time.Hour}})
+	ch := Follow(ctx, fs, "Oracle_Server", Options{Debounce: 10 * time.Millisecond, Backoff: []time.Duration{time.Hour}})
 	s, ok := recv(t, ch, time.Second)
 	if !ok || !s.Down || s.Err == nil {
 		t.Fatalf("got %+v %v", s, ok)
@@ -123,7 +129,7 @@ func TestFollowDebounces(t *testing.T) {
 	fs := &fakeStreamer{streams: [][]byte{five}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := Follow(ctx, fs, "", []string{"session:S"}, Options{Debounce: 80 * time.Millisecond, Backoff: []time.Duration{time.Hour}})
+	ch := Follow(ctx, fs, "", Options{Debounce: 80 * time.Millisecond, Backoff: []time.Duration{time.Hour}})
 	changed := 0
 	deadline := time.After(400 * time.Millisecond)
 loop:
@@ -145,7 +151,7 @@ loop:
 func TestFollowClosesChannelOnCancel(t *testing.T) {
 	fs := &fakeStreamer{}
 	ctx, cancel := context.WithCancel(context.Background())
-	ch := Follow(ctx, fs, "", []string{"session:A", "session:B"}, Options{Backoff: []time.Duration{time.Hour}})
+	ch := Follow(ctx, fs, "", Options{Backoff: []time.Duration{time.Hour}})
 	cancel()
 	deadline := time.After(time.Second)
 	for {
@@ -157,5 +163,29 @@ func TestFollowClosesChannelOnCancel(t *testing.T) {
 		case <-deadline:
 			t.Fatal("channel not closed after cancel: forwarders would leak")
 		}
+	}
+}
+
+// A host is followed with one stream (one SSH connection for a remote host),
+// whatever its number of sessions.
+func TestFollowOpensOneStreamPerHost(t *testing.T) {
+	fs := &fakeStreamer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	Follow(ctx, fs, "Oracle_Server", Options{Backoff: []time.Duration{time.Hour}})
+	time.Sleep(50 * time.Millisecond)
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if fs.calls != 1 {
+		t.Fatalf("%d streams opened", fs.calls)
+	}
+}
+
+func TestStreamArgsFollowWholeServer(t *testing.T) {
+	if got := strings.Join(streamArgs("Oracle_Server"), " "); got != "-S Oracle_Server events --all --json" {
+		t.Fatalf("args %q", got)
+	}
+	if got := strings.Join(streamArgs(""), " "); got != "events --all --json" {
+		t.Fatalf("args %q", got)
 	}
 }

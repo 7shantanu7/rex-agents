@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strings"
 )
 
@@ -69,10 +68,7 @@ func (c Client) Pwd(ctx context.Context, blockID string) (string, error) {
 	if err := c.json(ctx, &v, "block", "call", "-b", blockID, "pwd"); err != nil {
 		return "", err
 	}
-	if u, err := url.Parse(v.Pwd); err == nil && u.Scheme == "file" {
-		return u.Path, nil
-	}
-	return v.Pwd, nil
+	return plainPath(v.Pwd), nil
 }
 
 func (c Client) ProgramStatus(ctx context.Context, blockID string) ([]StatusRecord, error) {
@@ -80,18 +76,7 @@ func (c Client) ProgramStatus(ctx context.Context, blockID string) ([]StatusReco
 	if err := c.json(ctx, &v, "block", "call", "-b", blockID, "program_status"); err != nil {
 		return nil, err
 	}
-	recs := make([]StatusRecord, 0, len(v.Records))
-	for _, r := range v.Records {
-		kind := ""
-		if r.Kind != nil {
-			kind = *r.Kind
-		}
-		recs = append(recs, StatusRecord{
-			ID: r.ID, State: r.State, Kind: kind, App: r.App, EffectiveApp: r.EffectiveApp,
-			Msg: r.Msg, UpdatedAt: r.UpdatedAt, OwnerPID: r.Owner.PID, OwnerName: r.Owner.Name,
-		})
-	}
-	return recs, nil
+	return v.records(), nil
 }
 
 func (c Client) Capture(ctx context.Context, blockID string) (string, error) {
@@ -153,5 +138,5 @@ func (c Client) Foreground(ctx context.Context, blockID string) (name, cwd strin
 		Foreground owner `json:"foreground"`
 	}
 	err = c.json(ctx, &v, "block", "call", "-b", blockID, "process")
-	return v.Foreground.Name, v.Foreground.Cwd, err
+	return v.Foreground.program(), v.Foreground.Cwd, err
 }

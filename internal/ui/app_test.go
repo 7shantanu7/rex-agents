@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 
 type idleStreamer struct{}
 
-func (idleStreamer) Stream(ctx context.Context, host, id string) (io.ReadCloser, error) {
+func (idleStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -140,5 +141,36 @@ func TestHeaderShowsCountsCompactly(t *testing.T) {
 	h := ansi.Strip(Header(ss, 30))
 	if !strings.Contains(h, "mission") || !strings.Contains(h, "▲1") || !strings.Contains(h, "✔2") || strings.Contains(h, "needs you") {
 		t.Fatalf("header %q", h)
+	}
+}
+
+type countStreamer struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (c *countStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
+	c.mu.Lock()
+	c.hosts = append(c.hosts, host)
+	c.mu.Unlock()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// New or closed sessions don't restart the host's stream: it covers the
+// whole server already.
+func TestAppFollowsEachHostOnce(t *testing.T) {
+	cs := &countStreamer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := NewApp(ctx, AppConfig{Runner: &rexcli.FakeRunner{}, Streamer: cs, Timeout: time.Second, AlertPath: "/nonexistent"})
+	a.Update(host("Oracle_Server", []string{"session:A"}))
+	a.Update(host("Oracle_Server", []string{"session:A", "session:B"}))
+	a.Update(host("Oracle_Server", nil))
+	time.Sleep(50 * time.Millisecond)
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if len(cs.hosts) != 1 {
+		t.Fatalf("streams opened: %v", cs.hosts)
 	}
 }

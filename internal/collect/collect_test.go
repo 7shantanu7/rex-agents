@@ -2,6 +2,9 @@ package collect
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +19,7 @@ const (
 )
 
 func hostFake() *rexcli.FakeRunner {
-	return &rexcli.FakeRunner{Responses: map[string][]byte{
+	f := &rexcli.FakeRunner{Responses: map[string][]byte{
 		"session ls --json": []byte(`{"sessions":[{"session_id":"session:S","label":"work"}]}`),
 		"block ls -s session:S --json": []byte(`{"blocks":[
 			{"block_id":"block:C","window_id":"window:W","flavor":"com.superlogical.terminal.shell"},
@@ -31,6 +34,66 @@ func hostFake() *rexcli.FakeRunner {
 		"block call -b block:Z title":          []byte(`{"title":"zsh","owner":{"pid":2,"name":"zsh"}}`),
 		"block call -b block:Z pwd":            []byte(`{"pwd":"file://mac.local/tmp"}`),
 	}}
+	f.Handler = func(args []string) ([]byte, error, bool) { return snapshotFrom(f, args) }
+	return f
+}
+
+// snapshotFrom answers the one-call host snapshot (rex do -e SCRIPT --json)
+// from the per-call responses, so each test can still describe one pane's
+// answers on its own. A missing per-call answer is left out, as the script does.
+func snapshotFrom(f *rexcli.FakeRunner, args []string) ([]byte, error, bool) {
+	prefix := ""
+	if len(args) > 2 && args[0] == "-S" {
+		prefix, args = "-S "+args[1]+" ", args[2:]
+	}
+	if len(args) == 0 || args[0] != "do" {
+		return nil, nil, false
+	}
+	get := func(k string) json.RawMessage { return f.Responses[prefix+k] }
+	var sl struct {
+		Sessions []struct {
+			ID string `json:"session_id"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal(get("session ls --json"), &sl); err != nil {
+		return nil, fmt.Errorf("fake snapshot: %w", err), true
+	}
+	type blk map[string]any
+	var out struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	for _, s := range sl.Sessions {
+		var bl struct {
+			Blocks []rexcli.BlockInfo `json:"blocks"`
+		}
+		json.Unmarshal(get("block ls -s "+s.ID+" --json"), &bl)
+		blocks := []blk{}
+		for _, b := range bl.Blocks {
+			if !strings.HasPrefix(b.Flavor, "com.superlogical.terminal") {
+				continue
+			}
+			e := blk{"block_id": b.ID, "window_id": b.WindowID, "flavor": b.Flavor}
+			for _, m := range []string{"program_status", "process", "title", "pwd"} {
+				if r := get("block call -b " + b.ID + " " + m); r != nil {
+					e[m] = r
+				}
+			}
+			blocks = append(blocks, e)
+		}
+		out.Sessions = append(out.Sessions, map[string]any{"session_id": s.ID, "blocks": blocks})
+	}
+	b, err := json.Marshal(out)
+	return b, err, true
+}
+
+// One collect of a host is one rex call (one SSH connection for a remote
+// host), however many panes it has.
+func TestCollectHostMakesOneRexCall(t *testing.T) {
+	f := hostFake()
+	got, err := CollectHost(context.Background(), rexcli.Client{R: f})
+	if err != nil || len(got) != 1 || len(f.Calls) != 1 {
+		t.Fatalf("%d rex calls: %v", len(f.Calls), f.Calls)
+	}
 }
 
 func TestCollectHostOneClaudeOneShell(t *testing.T) {

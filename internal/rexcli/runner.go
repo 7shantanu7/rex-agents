@@ -36,7 +36,7 @@ func (e ExecRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, fmt.Errorf("rex %s: %s", strings.Join(args, " "), msg)
+		return nil, fmt.Errorf("rex %s: %s", shortArgs(args), msg)
 	}
 	return out.Bytes(), nil
 }
@@ -47,9 +47,12 @@ type FakeRunner struct {
 	Responses map[string][]byte
 	Errs      map[string]error
 	// Hook, when set, runs before the lookup and may block (for timeout tests).
-	Hook  func(ctx context.Context, args []string) error
-	mu    sync.Mutex
-	Calls [][]string
+	Hook func(ctx context.Context, args []string) error
+	// Handler, when set, may answer a call itself (handled=true) before the
+	// recorded responses are looked up.
+	Handler func(args []string) (out []byte, err error, handled bool)
+	mu      sync.Mutex
+	Calls   [][]string
 }
 
 func (f *FakeRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
@@ -59,6 +62,11 @@ func (f *FakeRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	if f.Hook != nil {
 		if err := f.Hook(ctx, args); err != nil {
 			return nil, err
+		}
+	}
+	if f.Handler != nil {
+		if out, err, ok := f.Handler(args); ok {
+			return out, err
 		}
 	}
 	key := strings.Join(args, " ")
@@ -79,4 +87,17 @@ func (f *FakeRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 func isAction(args []string) bool {
 	s := " " + strings.Join(args, " ") + " "
 	return strings.Contains(s, " block focus ") || strings.Contains(s, " block close ") || strings.Contains(s, " do ")
+}
+
+// shortArgs joins the arguments for an error message, writing a multi-line
+// argument (a script) as "SCRIPT".
+func shortArgs(args []string) string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		if strings.Contains(a, "\n") {
+			a = "SCRIPT"
+		}
+		out[i] = a
+	}
+	return strings.Join(out, " ")
 }

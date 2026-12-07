@@ -27,15 +27,11 @@ type AppConfig struct {
 }
 
 type (
-	allMsg   []collect.HostResult
-	hostMsg  collect.HostResult
-	sigMsg   live.Signal
-	tickMsg  struct{}
-	jumpMsg  struct{ err error }
-	followed struct {
-		cancel   context.CancelFunc
-		sessions string
-	}
+	allMsg  []collect.HostResult
+	hostMsg collect.HostResult
+	sigMsg  live.Signal
+	tickMsg struct{}
+	jumpMsg struct{ err error }
 )
 
 // App is the Bubble Tea model behind `mission watch`.
@@ -43,7 +39,7 @@ type App struct {
 	cfg      AppConfig
 	ctx      context.Context
 	results  map[string]collect.HostResult
-	follows  map[string]followed
+	follows  map[string]bool // hosts whose events are being followed
 	sigs     chan live.Signal
 	alerter  *live.Alerter
 	sessions []model.Session
@@ -69,7 +65,7 @@ func NewApp(ctx context.Context, cfg AppConfig) *App {
 	return &App{
 		cfg: cfg, ctx: ctx, cancel: cancel,
 		collecting: map[string]bool{}, dirty: map[string]bool{},
-		results: map[string]collect.HostResult{}, follows: map[string]followed{},
+		results: map[string]collect.HostResult{}, follows: map[string]bool{},
 		sigs: make(chan live.Signal, 64), alerter: live.NewAlerter(cfg.AlertPath),
 		offline: map[string]error{}, width: 80,
 	}
@@ -190,36 +186,28 @@ func (a *App) jumpTo(i int) tea.Cmd {
 	return func() tea.Msg { return jumpMsg{jump.Go(a.ctx, a.cfg.Runner, s, a.cfg.Client)} }
 }
 
-// store keeps a host's result and (re)starts its event followers when the
-// set of Rex sessions on that host changed. It runs no rex commands itself.
+// store keeps a host's result and starts following the host's events the
+// first time it is seen. One stream covers every session on the host, so new
+// or closed sessions need no restart. It runs no rex commands itself.
 func (a *App) store(r collect.HostResult) {
 	a.results[r.Host] = r
 	if r.Err != nil {
 		a.offline[hostLabel(r.Host)] = r.Err
+	} else {
+		delete(a.offline, hostLabel(r.Host))
+	}
+	if a.follows[r.Host] {
 		return
 	}
-	delete(a.offline, hostLabel(r.Host))
-	key := strings.Join(r.SessionIDs, ",")
-	if f, ok := a.follows[r.Host]; ok && f.sessions == key {
-		return
-	}
-	if f, ok := a.follows[r.Host]; ok {
-		f.cancel()
-	}
-	if len(r.SessionIDs) == 0 {
-		delete(a.follows, r.Host)
-		return
-	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	a.follows[r.Host] = followed{cancel, key}
-	ch := live.Follow(ctx, a.cfg.Streamer, r.Host, r.SessionIDs, live.Options{})
+	a.follows[r.Host] = true
+	ch := live.Follow(a.ctx, a.cfg.Streamer, r.Host, live.Options{})
 	a.forwarders.Add(1)
 	go func() {
 		defer a.forwarders.Done()
-		for s := range ch { // ends when Follow closes ch after ctx is cancelled
+		for s := range ch { // ends when Follow closes ch after a.ctx is cancelled
 			select {
 			case a.sigs <- s:
-			case <-ctx.Done():
+			case <-a.ctx.Done():
 			}
 		}
 	}()
