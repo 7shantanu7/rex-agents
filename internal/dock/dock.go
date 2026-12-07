@@ -1,24 +1,41 @@
-// Package dock adds or removes the mission list in every tab, as a small
-// floating box in the top-right corner.
+// Package dock adds or removes the mission list in every tab, as a narrow
+// column split off the right side of the tab's top-right pane.
 package dock
 
 import (
 	"context"
 	"encoding/json"
+	"math"
 
 	"rex-mission-control/internal/rexcli"
 )
 
 const Label = "mission"
 
-// Bounds is where the box sits, as [x, y, w, h] fractions of the window:
-// a fifth of the width and a quarter of the height, in the top-right corner.
-var Bounds = [4]float64{0.79, 0.01, 0.2, 0.25}
+// Width is the share of the window the list aims for; it never takes more
+// than MaxShare of the pane it splits.
+const (
+	Width    = 0.2
+	MaxShare = 0.5
+)
+
+type node struct {
+	Rect    []float64 `json:"rect"`
+	BlockID string    `json:"block_id"`
+	Split   *split    `json:"split"`
+}
+
+type split struct {
+	Before *node `json:"before"`
+	After  *node `json:"after"`
+}
 
 type layout struct {
 	Windows []struct {
 		WindowID string `json:"window_id"`
 		Layers   []struct {
+			Kind   string `json:"kind"`
+			Layout *node  `json:"layout"`
 			Blocks []struct {
 				BlockID string `json:"block_id"`
 				Label   string `json:"label"`
@@ -36,9 +53,46 @@ func inspect(ctx context.Context, r rexcli.Runner, sessionID string) (layout, er
 	return l, json.Unmarshal(out, &l)
 }
 
-// Dock opens `bin watch` in a floating box in the top-right corner of every
-// window in the session that has no mission list yet. Floating boxes sit in
-// front of the panes and don't change their sizes. It returns how many it opened.
+// topRightPane is the block whose right edge is furthest right, the topmost
+// of those, and its width as a fraction of the window.
+func topRightPane(n *node) (id string, width float64) {
+	bestR, bestT := -1.0, 2.0
+	var walk func(*node)
+	walk = func(n *node) {
+		if n == nil {
+			return
+		}
+		if n.Split != nil {
+			walk(n.Split.Before)
+			walk(n.Split.After)
+			return
+		}
+		if n.BlockID == "" || len(n.Rect) != 4 {
+			return
+		}
+		const eps = 1e-6
+		right, top := n.Rect[0]+n.Rect[2], n.Rect[1]
+		if right > bestR+eps || (right > bestR-eps && top < bestT) {
+			id, width, bestR, bestT = n.BlockID, n.Rect[2], right, top
+		}
+	}
+	walk(n)
+	return id, width
+}
+
+// ratio is the share of the pane that stays with it: the list gets Width of
+// the window, but no more than MaxShare of the pane.
+func ratio(paneWidth float64) float64 {
+	share := MaxShare
+	if paneWidth > 0 {
+		share = math.Min(MaxShare, Width/paneWidth)
+	}
+	return math.Round((1-share)*1000) / 1000
+}
+
+// Dock opens `bin watch` as a narrow column on the right side of the
+// top-right pane of every window in the session that has no list yet.
+// It returns how many it opened.
 func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string) (int, error) {
 	l, err := inspect(ctx, r, sessionID)
 	if err != nil {
@@ -47,28 +101,49 @@ func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string) (int, err
 	n := 0
 	for _, w := range l.Windows {
 		has := false
+		var tiled *node
 		for _, ly := range w.Layers {
+			if ly.Kind == "tiled" && tiled == nil {
+				tiled = ly.Layout
+			}
 			for _, b := range ly.Blocks {
 				if b.Label == Label {
 					has = true
 				}
 			}
 		}
-		if has {
+		anchor, paneWidth := topRightPane(tiled)
+		if has || anchor == "" {
 			continue
 		}
+		keep := ratio(paneWidth)
 		req, _ := json.Marshal(map[string]any{
-			"session_id": sessionID, "window_id": w.WindowID,
-			"bounds": Bounds[:], "focus": false,
+			"session_id": sessionID, "anchor_id": anchor,
+			"direction": "horizontal", "side": "after", "ratio": keep, "focus": false,
 			"layout": map[string]any{"block": map[string]any{
 				"flavor": "com.superlogical.terminal.shell", "label": Label,
 				"options": map[string]any{"command": []string{bin, "watch"}},
 			}},
 		})
-		if _, err := r.Run(ctx, "api", "call", "session.new_layer", string(req)); err != nil {
+		out, err := r.Run(ctx, "api", "call", "session.new_split", string(req))
+		if err != nil {
 			return n, err
 		}
 		n++
+		// Rex's "Autobalance splits" evens panes out when one opens; set the
+		// border ourselves so the list stays narrow.
+		var made struct {
+			BlockIDs []string `json:"block_ids"`
+		}
+		if json.Unmarshal(out, &made) == nil && len(made.BlockIDs) > 0 {
+			rz, _ := json.Marshal(map[string]any{
+				"session_id": sessionID, "direction": "horizontal",
+				"before_block_id": anchor, "after_block_id": made.BlockIDs[0], "ratio": keep,
+			})
+			if _, err := r.Run(ctx, "api", "call", "session.resize_pane", string(rz)); err != nil {
+				return n, err
+			}
+		}
 	}
 	return n, nil
 }

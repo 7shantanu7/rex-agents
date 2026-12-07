@@ -3,6 +3,7 @@ package dock
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -12,93 +13,123 @@ import (
 
 const sess = "session:01a24db4-f12f-7334-bc88-f1a958cfd62f"
 
+const (
+	mainPane = "block:01a24db4-f12f-76b2-ba65-34defaa5b501" // the only pane of tab 1
+	topRight = "block:01a24dfd-2c23-7d79-b2e1-ed6911259830" // top-right of tab 2, half the window wide
+)
+
 func fake(t *testing.T) *rexcli.FakeRunner {
 	b, err := os.ReadFile("testdata/inspect.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &rexcli.FakeRunner{Responses: map[string][]byte{"session inspect " + sess + " --json": b}}
-}
-
-func splits(f *rexcli.FakeRunner) [][]string {
-	var out [][]string
-	for _, c := range f.Calls {
-		if c[0] == "split" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func apiCalls(f *rexcli.FakeRunner, method string) [][]string {
-	var out [][]string
-	for _, c := range f.Calls {
-		if len(c) > 2 && c[0] == "api" && c[2] == method {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-// The list floats as a small box in the top-right corner of each tab,
-// leaving the panes underneath as they are.
-func TestDockFloatsSmallBoxInTopRightCorner(t *testing.T) {
-	f := fake(t)
+	f := &rexcli.FakeRunner{Responses: map[string][]byte{"session inspect " + sess + " --json": b}}
+	n := 0
 	f.Hook = func(_ context.Context, args []string) error {
-		if len(args) > 2 && args[0] == "api" {
-			f.Responses[strings.Join(args, " ")] = []byte(`{"block_ids":["block:NEW"]}`)
+		if len(args) > 2 && args[0] == "api" && args[2] == "session.new_split" {
+			n++
+			f.Responses[strings.Join(args, " ")] = []byte(`{"block_ids":["block:NEW` + string(rune('0'+n)) + `"]}`)
+		}
+		if len(args) > 2 && args[0] == "api" && args[2] == "session.resize_pane" {
+			f.Responses[strings.Join(args, " ")] = []byte(`{}`)
 		}
 		return nil
 	}
+	return f
+}
+
+type splitReq struct {
+	Anchor    string  `json:"anchor_id"`
+	Direction string  `json:"direction"`
+	Side      string  `json:"side"`
+	Ratio     float64 `json:"ratio"`
+	Focus     bool    `json:"focus"`
+	Layout    struct {
+		Block struct {
+			Label   string `json:"label"`
+			Options struct {
+				Command []string `json:"command"`
+			} `json:"options"`
+		} `json:"block"`
+	} `json:"layout"`
+}
+
+type resizeReq struct {
+	Direction string  `json:"direction"`
+	Before    string  `json:"before_block_id"`
+	After     string  `json:"after_block_id"`
+	Ratio     float64 `json:"ratio"`
+}
+
+// The list is a narrow column split off the right side of the top-right pane,
+// as tall as that pane: a fifth of the window wide, at most half the pane.
+func TestDockSplitsTopRightPaneSideways(t *testing.T) {
+	f := fake(t)
 	n, err := Dock(context.Background(), f, sess, "/bin/mission")
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls := apiCalls(f, "session.new_layer")
-	if n != 1 || len(calls) != 1 {
-		t.Fatalf("docked %d, calls %v", n, f.Calls)
+	var splits []splitReq
+	var resizes []resizeReq
+	for _, c := range f.Calls {
+		if len(c) < 4 || c[0] != "api" {
+			continue
+		}
+		switch c[2] {
+		case "session.new_split":
+			var r splitReq
+			json.Unmarshal([]byte(c[3]), &r)
+			splits = append(splits, r)
+		case "session.resize_pane":
+			var r resizeReq
+			json.Unmarshal([]byte(c[3]), &r)
+			resizes = append(resizes, r)
+		case "session.new_layer":
+			t.Fatalf("dock made a floating box: %v", c)
+		}
 	}
-	var req struct {
-		SessionID string    `json:"session_id"`
-		WindowID  string    `json:"window_id"`
-		Bounds    []float64 `json:"bounds"`
-		Focus     bool      `json:"focus"`
-		Layout    struct {
-			Block struct {
-				Label   string `json:"label"`
-				Options struct {
-					Command []string `json:"command"`
-				} `json:"options"`
-			} `json:"block"`
-		} `json:"layout"`
+	if n != 2 || len(splits) != 2 || len(resizes) != 2 {
+		t.Fatalf("docked %d, splits %+v, resizes %+v", n, splits, resizes)
 	}
-	if err := json.Unmarshal([]byte(calls[0][3]), &req); err != nil {
-		t.Fatal(err)
+	want := []struct {
+		anchor string
+		ratio  float64
+	}{{mainPane, 0.8}, {topRight, 0.6}}
+	for i, w := range want {
+		s, r := splits[i], resizes[i]
+		if s.Anchor != w.anchor || s.Direction != "horizontal" || s.Side != "after" || s.Focus ||
+			math.Abs(s.Ratio-w.ratio) > 1e-9 || s.Layout.Block.Label != "mission" ||
+			strings.Join(s.Layout.Block.Options.Command, " ") != "/bin/mission watch" {
+			t.Fatalf("split %d: %+v", i, s)
+		}
+		// Rex's "Autobalance splits" evens new panes out; dock sets the border back.
+		if r.Direction != "horizontal" || r.Before != w.anchor || !strings.HasPrefix(r.After, "block:NEW") || math.Abs(r.Ratio-w.ratio) > 1e-9 {
+			t.Fatalf("resize %d: %+v", i, r)
+		}
 	}
-	b := req.Bounds
-	if req.SessionID != sess || req.WindowID != "window:01a24db4-f15a-70bb-bef1-d6d4ae54a42a" || req.Focus ||
-		req.Layout.Block.Label != "mission" || strings.Join(req.Layout.Block.Options.Command, " ") != "/bin/mission watch" {
-		t.Fatalf("request %+v", req)
-	}
-	if len(b) != 4 || b[2] > 0.25 || b[3] > 0.3 || b[0]+b[2] < 0.97 || b[0]+b[2] > 1 || b[1] > 0.03 {
-		t.Fatalf("bounds %v: want a small box at the top-right corner", b)
-	}
-	if len(apiCalls(f, "session.new_split")) != 0 || len(apiCalls(f, "session.resize_pane")) != 0 {
-		t.Fatalf("dock changed the tiled layout: %v", f.Calls)
+}
+
+func TestTopRightPicksRightmostThenTopmost(t *testing.T) {
+	l := node{Split: &split{
+		Before: &node{Rect: []float64{0, 0, 0.5, 1}, BlockID: "left"},
+		After: &node{Split: &split{
+			Before: &node{Rect: []float64{0.5, 0, 0.5, 0.5}, BlockID: "right-top"},
+			After:  &node{Rect: []float64{0.5, 0.5, 0.5, 0.5}, BlockID: "right-bottom"},
+		}},
+	}}
+	if got, w := topRightPane(&l); got != "right-top" || w != 0.5 {
+		t.Fatalf("got %q %v", got, w)
 	}
 }
 
 func TestUndockClosesOnlyMissionPanes(t *testing.T) {
-	f := fake(t)
+	f := &rexcli.FakeRunner{Responses: map[string][]byte{"session inspect " + sess + " --json": []byte(
+		`{"windows":[{"window_id":"window:W","layers":[{"kind":"tiled","blocks":[{"block_id":"block:A","label":"shell"},{"block_id":"block:M","label":"mission"}]}]}]}`)}}
 	n, err := Undock(context.Background(), f, sess)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || n != 1 {
+		t.Fatalf("closed %d %v", n, err)
 	}
-	if n != 1 {
-		t.Fatalf("closed %d", n)
-	}
-	last := f.Calls[len(f.Calls)-1]
-	if strings.Join(last, " ") != "block close block:01a24e13-12ab-7791-af8d-b21cf970cb65" {
+	if last := strings.Join(f.Calls[len(f.Calls)-1], " "); last != "block close block:M" {
 		t.Fatalf("calls %v", f.Calls)
 	}
 }

@@ -31,11 +31,11 @@ Then run `mission doctor`.
 | `mission watch` | A live list. Arrow keys or j/k and Enter, the keys 1 to 9, or a click jump to a session. `r` refreshes, `q` quits. |
 | `mission go NAME` | Jump to a session. NAME is part of its topic or project, or its id. If it matches more than one, mission lists them and does nothing. |
 | `mission show NAME` | Print the end of a session's screen. |
-| `mission dock` | Open the live list as a small floating box in the top-right corner of every tab that has none. It sits in front of your panes and doesn't resize them. |
+| `mission dock` | Open the live list as a narrow column on the right side of the top-right pane, in every tab that has none. |
 | `mission undock` | Close those lists. |
 | `mission doctor` | Check Rex, each host, the Rex app, Remote Control, and say what to fix. |
 
-Cmd+Shift+M opens the picker anywhere in Rex, as a small floating box in the top-right corner. It's also in the command palette as "Mission: Pick Session". To use another key, put `MISSION_KEY = "cmd+shift+j"` in `init.lua` above the rex-mission-control line, or `false` for no key.
+Cmd+Shift+M opens the picker anywhere in Rex, as a narrow column beside the current pane. It's also in the command palette as "Mission: Pick Session". To use another key, put `MISSION_KEY = "cmd+shift+j"` in `init.lua` above the rex-mission-control line, or `false` for no key.
 
 | Mark | State | Meaning |
 | --- | --- | --- |
