@@ -3,6 +3,7 @@ package collect
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"sync"
 
@@ -14,10 +15,22 @@ const maxParallel = 8
 
 // CollectHost returns every Claude Code session on one Rex server.
 func CollectHost(ctx context.Context, c rexcli.Client) ([]model.Session, error) {
+	ss, _, err := collectHost(ctx, c)
+	return ss, err
+}
+
+// collectHost also returns the ids of every Rex session on the server,
+// Claude or not, sorted, so watch can follow them without asking again.
+func collectHost(ctx context.Context, c rexcli.Client) ([]model.Session, []string, error) {
 	sessions, err := c.Sessions(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	ids := make([]string, len(sessions))
+	for i, s := range sessions {
+		ids[i] = s.ID
+	}
+	sort.Strings(ids)
 	type job struct {
 		session string
 		block   rexcli.BlockInfo
@@ -26,7 +39,7 @@ func CollectHost(ctx context.Context, c rexcli.Client) ([]model.Session, error) 
 	for _, s := range sessions {
 		blocks, err := c.Blocks(ctx, s.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, b := range blocks {
 			if strings.HasPrefix(b.Flavor, "com.superlogical.terminal") {
@@ -49,7 +62,7 @@ func CollectHost(ctx context.Context, c rexcli.Client) ([]model.Session, error) 
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var out []model.Session
@@ -58,7 +71,7 @@ func CollectHost(ctx context.Context, c rexcli.Client) ([]model.Session, error) 
 			out = append(out, *r)
 		}
 	}
-	return out, nil
+	return out, ids, nil
 }
 
 // collectBlock returns the block's session, or nil when it isn't Claude Code

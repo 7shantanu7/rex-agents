@@ -72,6 +72,7 @@ func main() {
 			AlertPath: filepath.Join(home, ".config", "rex-mission-control", "alert"),
 		})
 		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		app.Shutdown() // stop the rex events processes before exiting
 		exitOn(err)
 	case "dock", "undock":
 		sid := *session

@@ -79,21 +79,26 @@ func RenderLines(ss []model.Session, offline map[string]error, width, cursor int
 	return lines, idx
 }
 
-// Header is the one-line summary above the list.
+// Header is the one-line summary above the list. It fits in width cells.
 func Header(ss []model.Session, width int) string {
 	var counts [5]int
 	for _, s := range ss {
 		counts[s.State]++
 	}
-	var parts []string
+	plain, styled := "mission", "mission"
 	for st := model.Blocked; st <= model.Error; st++ {
 		if counts[st] > 0 {
-			parts = append(parts, stateStyle[st].Render(fmt.Sprintf("%s %d %s", st.Mark(), counts[st], st.Label())))
+			part := fmt.Sprintf("%s %d %s", st.Mark(), counts[st], st.Label())
+			plain += "  " + part
+			styled += "  " + stateStyle[st].Render(part)
 		}
 	}
-	h := "mission"
-	if len(parts) > 0 {
-		h += "  " + strings.Join(parts, "  ")
+	if runewidth.StringWidth(plain) <= width {
+		return styled
 	}
-	return runewidth.Truncate(h, width+len(h)-lipgloss.Width(h), "…")
+	return runewidthTruncate(plain, width)
+}
+
+func runewidthTruncate(s string, width int) string {
+	return runewidth.Truncate(strings.ReplaceAll(s, "\n", " "), max(width, 1), "…")
 }

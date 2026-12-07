@@ -1,0 +1,104 @@
+package ui
+
+import (
+	"context"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/live"
+	"rex-mission-control/internal/model"
+	"rex-mission-control/internal/rexcli"
+)
+
+type idleStreamer struct{}
+
+func (idleStreamer) Stream(ctx context.Context, host, id string) (io.ReadCloser, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func newTestApp(t *testing.T) (*App, *rexcli.FakeRunner) {
+	f := &rexcli.FakeRunner{}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	a := NewApp(ctx, AppConfig{Runner: f, Streamer: idleStreamer{}, Timeout: time.Second, AlertPath: "/nonexistent"})
+	return a, f
+}
+
+func host(h string, ids []string, ss ...model.Session) hostMsg {
+	return hostMsg(collect.HostResult{Host: h, SessionIDs: ids, Sessions: ss})
+}
+
+// Storing a result must not run rex: Update runs on the UI goroutine.
+func TestStoreDoesNotCallRex(t *testing.T) {
+	a, f := newTestApp(t)
+	a.Update(host("", []string{"session:S"}, model.Session{BlockID: "b1", State: model.Working}))
+	if len(f.Calls) != 0 {
+		t.Fatalf("Update ran rex: %v", f.Calls)
+	}
+}
+
+func TestOneCollectPerHostAtATime(t *testing.T) {
+	a, _ := newTestApp(t)
+	_, cmd1 := a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
+	if cmd1 == nil || !a.collecting["h"] {
+		t.Fatal("first change did not start a collect")
+	}
+	a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
+	a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
+	if !a.dirty["h"] {
+		t.Fatal("changes during a collect were not remembered")
+	}
+	_, cmd := a.Update(host("h", nil))
+	if cmd == nil || !a.collecting["h"] || a.dirty["h"] {
+		t.Fatal("finished collect did not start exactly one follow-up")
+	}
+	_, cmd = a.Update(host("h", nil))
+	if cmd != nil || a.collecting["h"] {
+		t.Fatal("collect kept running with nothing new")
+	}
+}
+
+func TestCursorFollowsSessionWhenRowsReorder(t *testing.T) {
+	a, _ := newTestApp(t)
+	x := model.Session{BlockID: "x", State: model.Working, Topic: "x"}
+	y := model.Session{BlockID: "y", State: model.Working, Topic: "y", Project: "b"}
+	a.Update(host("", nil, x, y))
+	a.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if a.sessions[a.cursor].BlockID != "y" {
+		t.Fatalf("cursor on %q", a.sessions[a.cursor].BlockID)
+	}
+	y.State = model.Blocked // y moves to the top
+	a.Update(host("", nil, x, y))
+	if a.sessions[a.cursor].BlockID != "y" {
+		t.Fatalf("cursor moved to %q after reorder", a.sessions[a.cursor].BlockID)
+	}
+}
+
+func TestViewFitsPaneHeightAndKeepsHeader(t *testing.T) {
+	a, _ := newTestApp(t)
+	var ss []model.Session
+	for i := 0; i < 20; i++ {
+		ss = append(ss, model.Session{BlockID: string(rune('a' + i)), State: model.Idle, Topic: "t"})
+	}
+	ss[19].State = model.Blocked
+	a.Update(tea.WindowSizeMsg{Width: 40, Height: 6})
+	a.Update(host("", nil, ss...))
+	lines := strings.Split(a.View(), "\n")
+	if len(lines) > 6 || !strings.HasPrefix(lines[0], "mission") || !strings.Contains(lines[1], "▲") {
+		t.Fatalf("view %d lines:\n%s", len(lines), a.View())
+	}
+}
+
+func TestHeaderFitsWidth(t *testing.T) {
+	ss := []model.Session{{State: model.Blocked}, {State: model.Done}, {State: model.Working}, {State: model.Idle}, {State: model.Error}}
+	if w := lipgloss.Width(Header(ss, 30)); w > 30 {
+		t.Fatalf("header %d cells wide", w)
+	}
+}

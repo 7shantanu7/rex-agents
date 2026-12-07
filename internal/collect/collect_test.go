@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"testing"
+	"time"
 
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -78,5 +79,15 @@ func TestCollectHostTitleFailureKeepsLiveSession(t *testing.T) {
 	got, _ := CollectHost(context.Background(), rexcli.Client{R: f})
 	if len(got) != 1 || got[0].State.Label() != "working" {
 		t.Fatalf("live session hidden when title fails: %+v", got)
+	}
+}
+
+func TestCollectOneReturnsAllSessionIDs(t *testing.T) {
+	f := hostFake()
+	f.Responses["session ls --json"] = []byte(`{"sessions":[{"session_id":"session:S"},{"session_id":"session:EMPTY"}]}`)
+	f.Responses["block ls -s session:EMPTY --json"] = []byte(`{"blocks":[]}`)
+	r := CollectOne(context.Background(), f, "", time.Second)
+	if r.Err != nil || len(r.SessionIDs) != 2 || r.SessionIDs[0] != "session:EMPTY" || r.SessionIDs[1] != "session:S" {
+		t.Fatalf("got %+v", r)
 	}
 }

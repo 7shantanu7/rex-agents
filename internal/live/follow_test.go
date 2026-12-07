@@ -141,3 +141,21 @@ loop:
 		t.Fatalf("want 1 change signal, got %d", changed)
 	}
 }
+
+func TestFollowClosesChannelOnCancel(t *testing.T) {
+	fs := &fakeStreamer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := Follow(ctx, fs, "", []string{"session:A", "session:B"}, Options{Backoff: []time.Duration{time.Hour}})
+	cancel()
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case _, open := <-ch:
+			if !open {
+				return
+			}
+		case <-deadline:
+			t.Fatal("channel not closed after cancel: forwarders would leak")
+		}
+	}
+}

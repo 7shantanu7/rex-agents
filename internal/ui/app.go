@@ -2,8 +2,8 @@ package ui
 
 import (
 	"context"
-	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -49,17 +49,25 @@ type App struct {
 	sessions []model.Session
 	offline  map[string]error
 	cursor   int
+	selKey   string // the selected session; the cursor follows it when rows reorder
 	width    int
 	height   int
 	status   string
+
+	collecting map[string]bool // a collect of this host is running
+	dirty      map[string]bool // something changed on this host during that collect
+	forwarders sync.WaitGroup
+	cancel     context.CancelFunc
 }
 
 func NewApp(ctx context.Context, cfg AppConfig) *App {
 	if cfg.Refresh == 0 {
 		cfg.Refresh = 30 * time.Second
 	}
+	ctx, cancel := context.WithCancel(ctx)
 	return &App{
-		cfg: cfg, ctx: ctx,
+		cfg: cfg, ctx: ctx, cancel: cancel,
+		collecting: map[string]bool{}, dirty: map[string]bool{},
 		results: map[string]collect.HostResult{}, follows: map[string]followed{},
 		sigs: make(chan live.Signal, 64), alerter: live.NewAlerter(cfg.AlertPath),
 		offline: map[string]error{}, width: 80,
@@ -76,6 +84,17 @@ func (a *App) collectAll() tea.Cmd {
 
 func (a *App) collectHost(h string) tea.Cmd {
 	return func() tea.Msg { return hostMsg(collect.CollectOne(a.ctx, a.cfg.Runner, h, a.cfg.Timeout)) }
+}
+
+// startCollect runs at most one collect per host: a change that arrives
+// during one marks the host dirty, and one more collect follows it.
+func (a *App) startCollect(h string) tea.Cmd {
+	if a.collecting[h] {
+		a.dirty[h] = true
+		return nil
+	}
+	a.collecting[h], a.dirty[h] = true, false
+	return a.collectHost(h)
 }
 
 func (a *App) listen() tea.Cmd {
@@ -105,13 +124,17 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case hostMsg:
 		a.store(collect.HostResult(m))
 		a.rebuild()
+		a.collecting[m.Host] = false
+		if a.dirty[m.Host] {
+			return a, a.startCollect(m.Host)
+		}
 	case sigMsg:
 		cmds := []tea.Cmd{a.listen()}
 		if m.Down {
 			a.offline[hostLabel(m.Host)] = m.Err
 		}
 		if m.Changed {
-			cmds = append(cmds, a.collectHost(m.Host))
+			cmds = append(cmds, a.startCollect(m.Host))
 		}
 		return a, tea.Batch(cmds...)
 	case tickMsg:
@@ -127,7 +150,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		if m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft {
 			if row := m.Y - 1; row >= 0 && row < len(a.sessions) {
-				a.cursor = row
+				a.moveTo(row)
 				return a, a.jumpTo(row)
 			}
 		}
@@ -140,13 +163,9 @@ func (a *App) key(k string) tea.Cmd {
 	case "q", "ctrl+c", "esc":
 		return tea.Quit
 	case "up", "k":
-		if a.cursor > 0 {
-			a.cursor--
-		}
+		a.moveTo(a.cursor - 1)
 	case "down", "j":
-		if a.cursor < len(a.sessions)-1 {
-			a.cursor++
-		}
+		a.moveTo(a.cursor + 1)
 	case "enter":
 		return a.jumpTo(a.cursor)
 	case "r":
@@ -169,7 +188,7 @@ func (a *App) jumpTo(i int) tea.Cmd {
 }
 
 // store keeps a host's result and (re)starts its event followers when the
-// set of Rex sessions on that host changed.
+// set of Rex sessions on that host changed. It runs no rex commands itself.
 func (a *App) store(r collect.HostResult) {
 	a.results[r.Host] = r
 	if r.Err != nil {
@@ -177,43 +196,50 @@ func (a *App) store(r collect.HostResult) {
 		return
 	}
 	delete(a.offline, hostLabel(r.Host))
-	ids := a.sessionIDs(r.Host)
-	key := strings.Join(ids, ",")
+	key := strings.Join(r.SessionIDs, ",")
 	if f, ok := a.follows[r.Host]; ok && f.sessions == key {
 		return
 	}
 	if f, ok := a.follows[r.Host]; ok {
 		f.cancel()
 	}
+	if len(r.SessionIDs) == 0 {
+		delete(a.follows, r.Host)
+		return
+	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.follows[r.Host] = followed{cancel, key}
-	ch := live.Follow(ctx, a.cfg.Streamer, r.Host, ids, live.Options{})
+	ch := live.Follow(ctx, a.cfg.Streamer, r.Host, r.SessionIDs, live.Options{})
+	a.forwarders.Add(1)
 	go func() {
-		for s := range ch {
+		defer a.forwarders.Done()
+		for s := range ch { // ends when Follow closes ch after ctx is cancelled
 			select {
 			case a.sigs <- s:
 			case <-ctx.Done():
-				return
 			}
 		}
 	}()
 }
 
-// sessionIDs lists every Rex session on a host, Claude or not, so a session
-// where Claude starts later is already followed.
-func (a *App) sessionIDs(host string) []string {
-	ctx, cancel := context.WithTimeout(a.ctx, a.cfg.Timeout)
-	defer cancel()
-	ss, err := rexcli.Client{R: a.cfg.Runner, Host: host}.Sessions(ctx)
-	if err != nil {
-		return nil
+// Shutdown stops every event follower and waits (up to 3s) for their rex
+// processes to exit, so quitting leaves nothing running.
+func (a *App) Shutdown() {
+	a.cancel()
+	done := make(chan struct{})
+	go func() { a.forwarders.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
 	}
-	ids := make([]string, len(ss))
-	for i, s := range ss {
-		ids[i] = s.ID
+}
+
+func (a *App) moveTo(i int) {
+	if len(a.sessions) == 0 {
+		return
 	}
-	sort.Strings(ids)
-	return ids
+	a.cursor = min(max(i, 0), len(a.sessions)-1)
+	a.selKey = Key(a.sessions[a.cursor])
 }
 
 func (a *App) rebuild() {
@@ -223,18 +249,25 @@ func (a *App) rebuild() {
 	}
 	a.sessions = collect.Flatten(all)
 	a.alerter.Observe(a.sessions)
-	if a.cursor >= len(a.sessions) {
-		a.cursor = max(0, len(a.sessions)-1)
+	for i, s := range a.sessions {
+		if Key(s) == a.selKey {
+			a.cursor = i
+			return
+		}
 	}
+	a.moveTo(a.cursor) // the selected session is gone: stay on the same row
 }
 
 func (a *App) View() string {
 	lines, _ := RenderLines(a.sessions, a.offline, a.width, a.cursor)
-	out := Header(a.sessions, a.width) + "\n" + strings.Join(lines, "\n")
 	if a.status != "" {
-		out += "\n" + dim.Render(a.status)
+		lines = append(lines, dim.Render(runewidthTruncate(a.status, a.width)))
 	}
-	return out
+	// Keep the header and the top rows (needs you comes first); drop the rest.
+	if room := a.height - 1; a.height > 0 && len(lines) > room {
+		lines = lines[:max(room, 0)]
+	}
+	return strings.Join(append([]string{Header(a.sessions, a.width)}, lines...), "\n")
 }
 
 func firstLine(s string) string {

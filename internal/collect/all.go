@@ -12,9 +12,10 @@ import (
 
 // HostResult is what one server returned. Host "" is the local server.
 type HostResult struct {
-	Host     string
-	Sessions []model.Session
-	Err      error
+	Host       string
+	Sessions   []model.Session
+	SessionIDs []string // every Rex session on the host, for following events
+	Err        error
 }
 
 // CollectAll collects the local server and every host in `rex hosts` in
@@ -43,12 +44,12 @@ func CollectAll(ctx context.Context, r rexcli.Runner, perHost time.Duration) []H
 func CollectOne(ctx context.Context, r rexcli.Runner, host string, timeout time.Duration) HostResult {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	ss, err := CollectHost(cctx, rexcli.Client{R: r, Host: host})
+	ss, ids, err := collectHost(cctx, rexcli.Client{R: r, Host: host})
 	if err == nil && cctx.Err() != nil {
 		err = cctx.Err()
 	}
 	SortSessions(ss)
-	return HostResult{Host: host, Sessions: ss, Err: err}
+	return HostResult{Host: host, Sessions: ss, SessionIDs: ids, Err: err}
 }
 
 // SortSessions orders by state group, then project, then newest first.

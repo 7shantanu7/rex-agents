@@ -125,7 +125,9 @@ func Follow(ctx context.Context, s Streamer, host string, sessions []string, o O
 		}(id)
 	}
 
+	wg.Add(1)
 	go func() { // debouncer
+		defer wg.Done()
 		var timer <-chan time.Time
 		for {
 			select {
@@ -141,7 +143,10 @@ func Follow(ctx context.Context, s Streamer, host string, sessions []string, o O
 			}
 		}
 	}()
-	go func() { wg.Wait() }()
+	// Close out once every follower and the debouncer have stopped, so a
+	// reader ranging over it ends too. Followers stop only after their
+	// stream's process is closed and waited for.
+	go func() { wg.Wait(); close(out) }()
 	return out
 }
 
