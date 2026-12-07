@@ -1,0 +1,59 @@
+{
+  "blocks": [
+    {
+      "block_id": "block:01a24db4-f12f-76b2-ba65-34defaa5b501",
+      "label": "shell",
+      "creator_name": "com.superlogical.terminal",
+      "flavor": "com.superlogical.terminal.shell",
+      "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+      "placement": "placed",
+      "window_id": "window:01a24db4-f15a-70bb-bef1-d6d4ae54a42a",
+      "layer_id": "layer:01a24db4-f15a-70c7-98e5-b7c0e628f66c",
+      "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+    },
+    {
+      "block_id": "block:01a24dfd-2bd2-7ca2-9efa-fb5f01b8f8b5",
+      "label": "tests",
+      "creator_name": "com.superlogical.terminal",
+      "flavor": "com.superlogical.terminal.shell",
+      "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+      "placement": "placed",
+      "window_id": "window:01a24dfd-2bdf-7246-b777-ff60bb4fb15c",
+      "layer_id": "layer:01a24dfd-2bdf-724d-b2fc-a37a8f36702c",
+      "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+    },
+    {
+      "block_id": "block:01a24dfd-2c23-7d79-b2e1-ed6911259830",
+      "label": "plan",
+      "creator_name": "com.superlogical.terminal",
+      "flavor": "com.superlogical.terminal.shell",
+      "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+      "placement": "placed",
+      "window_id": "window:01a24dfd-2bdf-7246-b777-ff60bb4fb15c",
+      "layer_id": "layer:01a24dfd-2bdf-724d-b2fc-a37a8f36702c",
+      "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+    },
+    {
+      "block_id": "block:01a24dfd-393b-7027-9b5c-95d0f6d356f7",
+      "label": "run",
+      "creator_name": "com.superlogical.terminal",
+      "flavor": "com.superlogical.terminal.shell",
+      "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+      "placement": "placed",
+      "window_id": "window:01a24dfd-2bdf-7246-b777-ff60bb4fb15c",
+      "layer_id": "layer:01a24dfd-2bdf-724d-b2fc-a37a8f36702c",
+      "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+    },
+    {
+      "block_id": "block:01a24dfd-54f8-7a19-8f28-8389e847e3ad",
+      "label": "progress",
+      "creator_name": "com.superlogical.terminal",
+      "flavor": "com.superlogical.terminal.shell",
+      "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+      "placement": "placed",
+      "window_id": "window:01a24dfd-2bdf-7246-b777-ff60bb4fb15c",
+      "layer_id": "layer:01a24dfd-2bdf-724d-b2fc-a37a8f36702c",
+      "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+    }
+  ]
+}

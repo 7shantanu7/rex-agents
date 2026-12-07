@@ -1,0 +1,67 @@
+package rexcli
+
+import "time"
+
+// SessionInfo is one entry of `rex session ls --json`.
+type SessionInfo struct {
+	ID    string `json:"session_id"`
+	Label string `json:"label"`
+}
+
+// BlockInfo is one entry of `rex block ls --json`.
+type BlockInfo struct {
+	ID       string `json:"block_id"`
+	WindowID string `json:"window_id"`
+	Flavor   string `json:"flavor"`
+	Label    string `json:"label"`
+}
+
+// StatusRecord is one Program Status Protocol record of a terminal.
+type StatusRecord struct {
+	ID           string
+	State        string
+	Kind         string
+	App          string
+	EffectiveApp string
+	Msg          string
+	UpdatedAt    time.Time
+	OwnerPID     int
+	OwnerName    string
+}
+
+// ClientInfo is one entry of `rex client ls --json`.
+type ClientInfo struct {
+	ID         string
+	Label      string
+	Kind       string
+	SessionIDs []string
+}
+
+type owner struct {
+	PID  int    `json:"pid"`
+	Name string `json:"name"`
+}
+
+type rawStatus struct {
+	Records []struct {
+		ID           string    `json:"id"`
+		State        string    `json:"state"`
+		Kind         *string   `json:"kind"`
+		App          string    `json:"app"`
+		EffectiveApp string    `json:"effective_app"`
+		Msg          string    `json:"msg"`
+		UpdatedAt    time.Time `json:"updated_at"`
+		Owner        owner     `json:"owner"`
+	} `json:"records"`
+}
+
+type rawClients struct {
+	Clients []struct {
+		ID   string `json:"client_id"`
+		Info struct {
+			Kind  string `json:"kind"`
+			Label string `json:"label"`
+		} `json:"info"`
+		SessionIDs []string `json:"session_ids"`
+	} `json:"clients"`
+}
