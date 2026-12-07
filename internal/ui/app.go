@@ -27,11 +27,12 @@ type AppConfig struct {
 }
 
 type (
-	allMsg  []collect.HostResult
-	hostMsg collect.HostResult
-	sigMsg  live.Signal
-	tickMsg struct{}
-	jumpMsg struct{ err error }
+	allMsg   []collect.HostResult
+	hostMsg  collect.HostResult
+	sigMsg   live.Signal
+	tickMsg  struct{}
+	blinkMsg struct{}
+	jumpMsg  struct{ err error }
 )
 
 // App is the Bubble Tea model behind `mission watch`.
@@ -50,6 +51,9 @@ type App struct {
 	width    int
 	height   int
 	status   string
+
+	blinking bool // the blink timer is running: some session needs you
+	blinkOff bool // the ▲ marks are hidden this phase
 
 	collecting map[string]bool // a collect of this host is running
 	dirty      map[string]bool // something changed on this host during that collect
@@ -105,6 +109,32 @@ func (a *App) listen() tea.Cmd {
 	}
 }
 
+// blinkEvery is how long the ▲ of a session that needs you stays on, then off.
+const blinkEvery = 600 * time.Millisecond
+
+func blinkTick() tea.Cmd {
+	return tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blinkMsg{} })
+}
+
+func (a *App) needsYou() bool {
+	for _, s := range a.sessions {
+		if s.State == model.Blocked {
+			return true
+		}
+	}
+	return false
+}
+
+// startBlink starts the blink timer when a session needs you and it isn't
+// running yet. The timer stops itself once nobody is waiting.
+func (a *App) startBlink() tea.Cmd {
+	if a.blinking || !a.needsYou() {
+		return nil
+	}
+	a.blinking = true
+	return blinkTick()
+}
+
 func (a *App) tick() tea.Cmd {
 	return tea.Tick(a.cfg.Refresh, func(time.Time) tea.Msg { return tickMsg{} })
 }
@@ -119,14 +149,24 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.store(r)
 		}
 		a.rebuild()
+		return a, a.startBlink()
 	case hostMsg:
 		a.loaded = true
 		a.store(collect.HostResult(m))
 		a.rebuild()
 		a.collecting[m.Host] = false
+		cmds := []tea.Cmd{a.startBlink()}
 		if a.dirty[m.Host] {
-			return a, a.startCollect(m.Host)
+			cmds = append(cmds, a.startCollect(m.Host))
 		}
+		return a, tea.Batch(cmds...)
+	case blinkMsg:
+		if !a.needsYou() {
+			a.blinking, a.blinkOff = false, false
+			return a, nil
+		}
+		a.blinkOff = !a.blinkOff
+		return a, blinkTick()
 	case sigMsg:
 		cmds := []tea.Cmd{a.listen()}
 		if m.Down {
@@ -268,11 +308,11 @@ func (a *App) sessionAt(y int) int {
 }
 
 func (a *App) View() string {
-	head := []string{Header(a.sessions, a.width), Rule(a.width)}
+	head := []string{HeaderBlink(a.sessions, a.width, a.blinkOff), Rule(a.width)}
 	if !a.loaded {
 		return strings.Join(append(head, dim.Render(runewidthTruncate("  Loading…", a.width))), "\n")
 	}
-	lines, _ := RenderLines(a.sessions, a.offline, a.width, a.cursor)
+	lines, _ := RenderLinesBlink(a.sessions, a.offline, a.width, a.cursor, a.blinkOff)
 	if a.status != "" {
 		lines = append(lines, "", dim.Render(runewidthTruncate("  "+a.status, a.width)))
 	}

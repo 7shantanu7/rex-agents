@@ -174,3 +174,25 @@ func TestAppFollowsEachHostOnce(t *testing.T) {
 		t.Fatalf("streams opened: %v", cs.hosts)
 	}
 }
+
+// The blink timer runs only while some session needs you.
+func TestBlinkRunsOnlyWhileSomeoneNeedsYou(t *testing.T) {
+	a, _ := newTestApp(t)
+	_, cmd := a.Update(host("", nil, model.Session{BlockID: "d", State: model.Done, Topic: "x"}))
+	if a.blinking {
+		t.Fatal("blinking with nobody waiting")
+	}
+	_, cmd = a.Update(host("", nil, model.Session{BlockID: "b", State: model.Blocked, Topic: "x"}))
+	if !a.blinking || cmd == nil {
+		t.Fatal("not blinking while a session needs you")
+	}
+	a.Update(blinkMsg{})
+	if !a.blinkOff {
+		t.Fatal("blink did not toggle")
+	}
+	a.Update(host("", nil, model.Session{BlockID: "b", State: model.Done, Topic: "x"}))
+	_, cmd = a.Update(blinkMsg{})
+	if a.blinking || a.blinkOff || cmd != nil {
+		t.Fatalf("still blinking after the wait ended: blinking=%v off=%v", a.blinking, a.blinkOff)
+	}
+}

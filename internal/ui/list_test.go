@@ -135,3 +135,23 @@ func TestListEmpty(t *testing.T) {
 		t.Fatalf("lines %q", all)
 	}
 }
+
+// While blinking is in its off phase, the ▲ of a session that needs you (and
+// of the header count) is hidden; other marks and the layout stay put.
+func TestBlinkHidesNeedsYouMark(t *testing.T) {
+	ss := []model.Session{
+		{BlockID: "b", State: model.Blocked, Project: "web", Topic: "asks"},
+		{BlockID: "d", State: model.Done, Project: "api", Topic: "fine"},
+	}
+	on := plain(must(RenderLinesBlink(ss, nil, 30, -1, false)))
+	off := plain(must(RenderLinesBlink(ss, nil, 30, -1, true)))
+	if !strings.Contains(on[0], "▲") || strings.Contains(off[0], "▲") || !strings.Contains(off[3], "✔") {
+		t.Fatalf("on %q off %q", on, off)
+	}
+	if len([]rune(on[0])) != len([]rune(off[0])) {
+		t.Fatalf("layout moved: %q vs %q", on[0], off[0])
+	}
+	if h := ansi.Strip(HeaderBlink(ss, 30, true)); strings.Contains(h, "▲") || !strings.Contains(h, "✔1") {
+		t.Fatalf("header %q", h)
+	}
+}

@@ -48,6 +48,12 @@ func Key(s model.Session) string {
 // a short footer line per offline host. idx[i] is the Key of the session that
 // line i belongs to, or "". Every line fits in width cells.
 func RenderLines(ss []model.Session, offline map[string]error, width, cursor int) (lines []string, idx []string) {
+	return RenderLinesBlink(ss, offline, width, cursor, false)
+}
+
+// RenderLinesBlink is RenderLines with the blink phase: when blinkOff is
+// true, the ▲ of each session that needs you is drawn as a space.
+func RenderLinesBlink(ss []model.Session, offline map[string]error, width, cursor int, blinkOff bool) (lines []string, idx []string) {
 	width = max(width, 8)
 	ss = append([]model.Session(nil), ss...)
 	collect.SortSessions(ss)
@@ -75,7 +81,11 @@ func RenderLines(ss []model.Session, offline map[string]error, width, cursor int
 		}
 		t = runewidthTruncate(t, max(room, 1))
 		pad := max(width-4-runewidth.StringWidth(t)-runewidth.StringWidth(age), 0)
-		add(gutter+stateStyle(s.State).Render(s.State.Mark())+" "+ts.Render(t)+strings.Repeat(" ", pad)+dim.Render(age), Key(s))
+		mark := stateStyle(s.State).Render(s.State.Mark())
+		if blinkOff && s.State == model.Blocked {
+			mark = " "
+		}
+		add(gutter+mark+" "+ts.Render(t)+strings.Repeat(" ", pad)+dim.Render(age), Key(s))
 		// Line 2: the project and, for remote sessions, the host, both dim.
 		where := s.Project
 		if where == "" {
@@ -105,7 +115,11 @@ func RenderLines(ss []model.Session, offline map[string]error, width, cursor int
 
 // Header is the title line: "mission" on the left, a count per state on the
 // right (▲1 ✔2 ●1). The counts go when they don't fit. It fits in width cells.
-func Header(ss []model.Session, width int) string {
+func Header(ss []model.Session, width int) string { return HeaderBlink(ss, width, false) }
+
+// HeaderBlink is Header with the blink phase: when blinkOff is true, the ▲
+// of the "needs you" count is drawn as a space.
+func HeaderBlink(ss []model.Session, width int, blinkOff bool) string {
 	var counts [5]int
 	for _, s := range ss {
 		counts[s.State]++
@@ -113,7 +127,11 @@ func Header(ss []model.Session, width int) string {
 	var plainParts, styled []string
 	for st := model.Blocked; st <= model.Error; st++ {
 		if counts[st] > 0 {
-			p := fmt.Sprintf("%s%d", st.Mark(), counts[st])
+			mark := st.Mark()
+			if blinkOff && st == model.Blocked {
+				mark = " "
+			}
+			p := fmt.Sprintf("%s%d", mark, counts[st])
 			plainParts = append(plainParts, p)
 			styled = append(styled, stateStyle(st).Render(p))
 		}
