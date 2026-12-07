@@ -90,7 +90,7 @@ func main() {
 		exitOn(err)
 		fmt.Printf("%sed %d tab(s)\n", cmd, n)
 	case "doctor":
-		if !doctor.Print(os.Stdout, doctor.Run(ctx, r, "rex")) {
+		if !doctor.Print(os.Stdout, doctor.Run(ctx, r, rexcli.RexPath())) {
 			os.Exit(1)
 		}
 	case "go", "show":

@@ -38,7 +38,7 @@ rex.action{
   category = "Mission",
   run = function(ctx)
     local r = rex.exec({ bin, "dock", "--session", ctx.session_id })
-    if r and r.exit_code ~= 0 then error(r.stderr, 0) end
+    if r and not r.ok then error(r.stderr ~= "" and r.stderr or ("mission dock exited " .. tostring(r.code)), 0) end
   end,
 }
 

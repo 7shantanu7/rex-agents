@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"rex-mission-control/internal/rexcli"
 )
 
 // Streamer opens one session's event stream (one JSON object per line).
@@ -24,7 +26,7 @@ func (ExecStreamer) Stream(ctx context.Context, host, sessionID string) (io.Read
 	if host != "" {
 		args = append([]string{"-S", host}, args...)
 	}
-	cmd := exec.CommandContext(ctx, "rex", args...)
+	cmd := exec.CommandContext(ctx, rexcli.RexPath(), args...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err

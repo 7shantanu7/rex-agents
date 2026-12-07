@@ -22,7 +22,7 @@ type ExecRunner struct{ Bin string }
 func (e ExecRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	bin := e.Bin
 	if bin == "" {
-		bin = "rex"
+		bin = RexPath()
 	}
 	var out, errb bytes.Buffer
 	cmd := exec.CommandContext(ctx, bin, args...)
