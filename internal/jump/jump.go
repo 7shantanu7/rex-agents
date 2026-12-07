@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -40,7 +41,49 @@ func Go(ctx context.Context, r rexcli.Runner, s model.Session, clientOverride st
 		}
 		return err
 	}
-	return c.Focus(ctx, s.BlockID)
+	return focusSettled(ctx, r, c, s)
+}
+
+// settle is how long the app takes to apply session.select.
+var settle = 150 * time.Millisecond
+
+// focusSettled focuses the pane after the app has applied session.select,
+// which resets the window's focus a moment after it is asked. It checks and
+// re-focuses a few times; if the check itself fails, one focus is all it does.
+func focusSettled(ctx context.Context, r rexcli.Runner, c rexcli.Client, s model.Session) error {
+	for try := 0; try < 8; try++ {
+		select {
+		case <-time.After(settle):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if err := c.Focus(ctx, s.BlockID); err != nil {
+			return err
+		}
+		out, err := c.R.Run(ctx, prefix(c, "session", "inspect", s.SessionID, "--json")...)
+		var v struct {
+			Windows []struct {
+				WindowID string `json:"window_id"`
+				Focused  string `json:"focused_block_id"`
+			} `json:"windows"`
+		}
+		if err != nil || json.Unmarshal(out, &v) != nil {
+			return nil
+		}
+		for _, w := range v.Windows {
+			if w.WindowID == s.WindowID && w.Focused == s.BlockID {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+func prefix(c rexcli.Client, args ...string) []string {
+	if c.Host != "" {
+		return append([]string{"-S", c.Host}, args...)
+	}
+	return args
 }
 
 func pickApp(ctx context.Context, r rexcli.Runner, c rexcli.Client) (string, error) {

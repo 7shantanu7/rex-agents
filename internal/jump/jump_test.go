@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -25,7 +26,7 @@ func TestGoCallsSelectThenFocus(t *testing.T) {
 		{"-C", "client:APP", "do", "session.select", "session_id=session:S", "window_id=window:W"},
 		{"block", "focus", "block:B"},
 	}
-	if !reflect.DeepEqual(f.Calls, want) {
+	if len(f.Calls) < 3 || !reflect.DeepEqual(f.Calls[:3], want) {
 		t.Fatalf("calls %v", f.Calls)
 	}
 }
@@ -76,7 +77,7 @@ func TestGoSeveralClientsPicksTheOneAttachedToCaller(t *testing.T) {
 	if err := Go(context.Background(), f, local, ""); err != nil {
 		t.Fatal(err)
 	}
-	if f.Calls[len(f.Calls)-2][1] != "client:A" {
+	if f.Calls[2][1] != "client:A" {
 		t.Fatalf("calls %v", f.Calls)
 	}
 }
@@ -102,3 +103,34 @@ func TestGoExplainsRemoteControlOff(t *testing.T) {
 	}
 }
 
+
+// The app applies session.select a moment later and resets the window's
+// focus, so Go must re-focus until the pane really has focus.
+func TestGoRefocusesUntilPaneHasFocus(t *testing.T) {
+	inspects := 0
+	f := &rexcli.FakeRunner{Responses: map[string][]byte{"client ls --json": []byte(oneApp)}}
+	f.Hook = func(_ context.Context, args []string) error {
+		if strings.Join(args, " ") == "session inspect session:S --json" {
+			inspects++
+			focused := "block:OTHER"
+			if inspects >= 2 {
+				focused = "block:B"
+			}
+			f.Responses["session inspect session:S --json"] = []byte(`{"windows":[{"window_id":"window:W","focused_block_id":"` + focused + `"}]}`)
+		}
+		return nil
+	}
+	settle = time.Millisecond
+	if err := Go(context.Background(), f, local, ""); err != nil {
+		t.Fatal(err)
+	}
+	focuses := 0
+	for _, c := range f.Calls {
+		if c[0] == "block" && c[1] == "focus" {
+			focuses++
+		}
+	}
+	if focuses != 2 || inspects != 2 {
+		t.Fatalf("focuses=%d inspects=%d calls=%v", focuses, inspects, f.Calls)
+	}
+}
