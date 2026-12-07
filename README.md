@@ -4,8 +4,6 @@ Every Claude Code session you run in [Rex](https://www.superlogical.com/rex), on
 
 ![mission in Rex: four Claude Code sessions doing real work, with the live agents list docked on the right](assets/demo.gif)
 
-Full-quality video: [assets/demo.mp4](assets/demo.mp4). Website: https://7shantanu7.github.io/rex-agents/
-
 ## What it does
 
 - **Every server, one list.** Sessions on your Mac and on every host in `rex hosts` show up together. Remote sessions carry their host, like `@Oracle_Server`.
