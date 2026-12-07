@@ -6,6 +6,16 @@ Every Claude Code session you run in [Rex](https://www.superlogical.com/rex), on
 
 Full-quality video: [assets/demo.mp4](assets/demo.mp4). Website: https://7shantanu7.github.io/rex-agents/
 
+## What it does
+
+- **Every server, one list.** Sessions on your Mac and on every host in `rex hosts` show up together. Remote sessions carry their host, like `@Oracle_Server`.
+- **Jump across servers.** Press Enter, a number key, or click a line, and Rex switches to that session on its own server and focuses its pane. `mission next` takes you to the next session waiting for you, whichever server it's on.
+- **See why it's waiting.** ▲ needs you blinks, and each waiting session shows the question, permission, or login it's waiting on.
+- **Peek without switching.** `p` in the list shows the end of any session's screen, local or remote. `mission show NAME` prints it in your shell.
+- **Lists that manage themselves.** `mission dock` splits a narrow list column beside the top-right pane of every tab that has none; `mission dock --toggle` and `mission undock` take them away. A list closed with Cmd+W exits instead of running on unseen.
+- **Light.** One SSH connection per host, whatever the number of lists or panes. All open lists share one feed: about 5 MB per list and 0.25% of one CPU core. A host that drops shows as offline and reconnects on its own.
+- **Yours to tune.** Colors, title, compact mode, and which hosts to show, in one settings file (`mission config init`).
+
 ## Install
 
 You need Rex, Claude Code, and Go 1.26 or newer.
