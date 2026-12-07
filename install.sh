@@ -16,21 +16,23 @@ else
 fi
 cp "$src/rex/mission.lua" "$src/uninstall.sh" "$share/"
 
-if [ -f "$config" ] && grep -qF 'rex-mission-control' "$config"; then
+if [ -f "$config" ] && grep -qxF "$line" "$config"; then
   echo "init.lua already loads rex-mission-control"
 else
+  rm -f "$share/created-init-lua" "$share/added-newline"
   if [ -f "$config" ]; then
-    [ -f "$config.mission-backup" ] || cp -p "$config" "$config.mission-backup"
-    note="backup: $config.mission-backup"
+    cp -pL "$config" "$config.mission-backup"   # a safety copy; uninstall doesn't need it
+    note="safety copy: $config.mission-backup"
+    # Appending needs a line break first if the file doesn't end with one.
+    if [ -s "$config" ] && [ "$(tail -c1 "$config" | od -An -c | tr -d ' ')" != '\n' ]; then
+      printf '\n' >> "$config"
+      : > "$share/added-newline"
+    fi
   else
     : > "$share/created-init-lua"
-    note="new file; uninstall removes it"
+    note="new file"
   fi
-  # Keep the file ending exactly as it was, plus our line.
-  if [ -s "$config" ] && [ "$(tail -c1 "$config" | od -An -c | tr -d ' ')" != '\n' ]; then
-    printf '\n' >> "$config"
-  fi
-  printf '%s\n' "$line" >> "$config"
+  printf '%s\n' "$line" >> "$config"   # >> writes through a symlink
   echo "added one line to $config ($note)"
 fi
 

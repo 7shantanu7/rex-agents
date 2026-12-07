@@ -27,4 +27,41 @@ rm "$REX_CONFIG"
 sh "$here/install.sh" >/dev/null
 sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
 [ ! -e "$REX_CONFIG" ] || { echo "FAIL: created init.lua left behind"; exit 1; }
+
+# Edits made after install survive uninstall.
+printf -- '-- my config\n' > "$REX_CONFIG"; cp "$REX_CONFIG" "$tmp/orig.lua"
+sh "$here/install.sh" >/dev/null
+printf 'rex.bind("cmd+e", "pane.zoom")\n' >> "$REX_CONFIG"
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
+grep -q 'cmd+e' "$REX_CONFIG" || { echo "FAIL: user edit after install was lost"; exit 1; }
+grep -q 'rex-mission-control' "$REX_CONFIG" && { echo "FAIL: our line left behind"; exit 1; }
+printf -- '-- my config\nrex.bind("cmd+e", "pane.zoom")\n' > "$tmp/want.lua"
+cmp -s "$REX_CONFIG" "$tmp/want.lua" || { echo "FAIL: file not as expected"; diff "$tmp/want.lua" "$REX_CONFIG"; exit 1; }
+
+# A file without a trailing newline comes back without one.
+printf -- '-- no newline' > "$REX_CONFIG"; cp "$REX_CONFIG" "$tmp/orig.lua"
+sh "$here/install.sh" >/dev/null
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
+cmp -s "$REX_CONFIG" "$tmp/orig.lua" || { echo "FAIL: missing final newline not restored"; od -c "$REX_CONFIG" | tail -2; exit 1; }
+
+# A symlinked init.lua stays a symlink, and the target is restored.
+mkdir -p "$tmp/dotfiles"; printf -- '-- dotfiles\n' > "$tmp/dotfiles/init.lua"; cp "$tmp/dotfiles/init.lua" "$tmp/orig.lua"
+rm -f "$REX_CONFIG"; ln -s "$tmp/dotfiles/init.lua" "$REX_CONFIG"
+sh "$here/install.sh" >/dev/null
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
+[ -L "$REX_CONFIG" ] || { echo "FAIL: symlink replaced by a file"; exit 1; }
+cmp -s "$tmp/dotfiles/init.lua" "$tmp/orig.lua" || { echo "FAIL: symlink target not restored"; exit 1; }
+
+# A file install created but the user then filled is kept, minus our line.
+rm -f "$REX_CONFIG"
+sh "$here/install.sh" >/dev/null
+printf 'rex.bind("cmd+e", "pane.zoom")\n' >> "$REX_CONFIG"
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
+[ -f "$REX_CONFIG" ] && grep -q 'cmd+e' "$REX_CONFIG" && ! grep -q 'rex-mission-control' "$REX_CONFIG" || { echo "FAIL: filled created file deleted or not cleaned"; exit 1; }
+
+# A commented-out mention doesn't stop install.
+printf -- '-- old: rex-mission-control was here\n' > "$REX_CONFIG"
+sh "$here/install.sh" >/dev/null
+grep -q '^dofile(.*-- rex-mission-control$' "$REX_CONFIG" || { echo "FAIL: commented mention skipped install"; exit 1; }
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
 echo PASS
