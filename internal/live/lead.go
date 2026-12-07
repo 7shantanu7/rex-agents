@@ -10,15 +10,18 @@ import (
 )
 
 type LeadOptions struct {
-	Recheck time.Duration // how often to re-read `rex hosts`; default 1 minute
-	Feed    Options
+	Recheck    time.Duration   // how often to re-read `rex hosts`; default 1 minute
+	RecheckNow <-chan struct{} // optional signal to re-check hosts and keep filter immediately
+	AlertPath  string          // optional alert hook; runs once per transition on the leader
+	Feed       Options
 }
 
 // Lead returns what the leading list runs: a feed for the local server and
 // one for each host in `rex hosts` that keep accepts (nil keeps every host),
-// all merged into one channel. It re-reads `rex hosts` now and then and
-// starts feeds for new hosts. The channel closes once ctx ends and every
-// feed's rex process has stopped.
+// all merged into one channel. It re-reads `rex hosts` now and then, starts
+// feeds for new or newly kept hosts, and stops feeds for hosts keep now
+// rejects. The channel closes once ctx ends and every feed's rex process has
+// stopped.
 func Lead(s Streamer, r rexcli.Runner, keep func(host string) bool, o LeadOptions) func(ctx context.Context) <-chan collect.HostResult {
 	if o.Recheck == 0 {
 		o.Recheck = time.Minute
@@ -28,17 +31,25 @@ func Lead(s Streamer, r rexcli.Runner, keep func(host string) bool, o LeadOption
 	}
 	return func(ctx context.Context) <-chan collect.HostResult {
 		out := make(chan collect.HostResult, 16)
+		var alerter *Alerter
+		if o.AlertPath != "" {
+			alerter = NewAlerter(o.AlertPath)
+		}
 		var wg sync.WaitGroup
-		started := map[string]bool{}
+		feeds := map[string]context.CancelFunc{}
 		start := func(host string) {
-			if started[host] || !keep(host) {
+			if _, running := feeds[host]; running || !keep(host) {
 				return
 			}
-			started[host] = true
+			fctx, fcancel := context.WithCancel(ctx)
+			feeds[host] = fcancel
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				for res := range Feed(ctx, s, host, o.Feed) {
+				for res := range Feed(fctx, s, host, o.Feed) {
+					if alerter != nil {
+						alerter.ObserveHost(res.Host, res.Sessions)
+					}
 					select {
 					case out <- res:
 					case <-ctx.Done():
@@ -47,6 +58,16 @@ func Lead(s Streamer, r rexcli.Runner, keep func(host string) bool, o LeadOption
 			}()
 		}
 		check := func() {
+			for host, fcancel := range feeds {
+				if !keep(host) {
+					fcancel()
+					delete(feeds, host)
+					if alerter != nil {
+						alerter.ObserveHost(host, nil)
+					}
+				}
+			}
+			start("")
 			hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			hosts, err := rexcli.Hosts(hctx, r)
 			cancel()
@@ -61,13 +82,14 @@ func Lead(s Streamer, r rexcli.Runner, keep func(host string) bool, o LeadOption
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			start("")
 			check()
 			t := time.NewTicker(o.Recheck)
 			defer t.Stop()
 			for {
 				select {
 				case <-t.C:
+					check()
+				case <-o.RecheckNow:
 					check()
 				case <-ctx.Done():
 					return

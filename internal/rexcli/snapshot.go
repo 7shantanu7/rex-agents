@@ -25,7 +25,17 @@ var (
 // FeedArgs are the rex arguments that run the feed on a host ("" is local):
 // a snapshot line now, and another each time something changes.
 func FeedArgs(host string) []string {
-	args := []string{"do", "-e", feedScript, "--all"}
+	return FeedArgsEvery(host, 30)
+}
+
+// FeedArgsEvery is FeedArgs with a custom safety-net refresh interval in
+// seconds (default 30 when <= 0).
+func FeedArgsEvery(host string, refreshSeconds int) []string {
+	if refreshSeconds <= 0 {
+		refreshSeconds = 30
+	}
+	script := fmt.Sprintf("local REFRESH_SECONDS = %d\n%s", refreshSeconds, feedScript)
+	args := []string{"do", "-e", script, "--all"}
 	if host != "" {
 		args = append([]string{"-S", host}, args...)
 	}

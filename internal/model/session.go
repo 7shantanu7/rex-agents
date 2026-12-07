@@ -55,6 +55,7 @@ type Session struct {
 	Topic     string    `json:"topic"`
 	Project   string    `json:"project"`
 	Dir       string    `json:"dir"`
+	Subagents int       `json:"subagents,omitempty"`
 	Since     time.Time `json:"since"`
 }
 
@@ -117,6 +118,32 @@ func FromRecords(recs []rexcli.StatusRecord, foreground string) (state State, ki
 		kind = pick.Kind
 	}
 	return state, kind, pick.Msg, pick.UpdatedAt, true
+}
+
+// Subagents returns how many active Claude Code child subagents (non-empty id,
+// state working, blocked, or error) are reported in recs.
+func Subagents(recs []rexcli.StatusRecord, foreground string) int {
+	live := IsClaude(foreground)
+	n := 0
+	for i := range recs {
+		r := &recs[i]
+		if r.ID == "" || (r.App != app && r.EffectiveApp != app) {
+			continue
+		}
+		st, known := parseState(r.State)
+		if !known {
+			continue
+		}
+		switch st {
+		case Working, Blocked:
+			if live {
+				n++
+			}
+		case Error:
+			n++
+		}
+	}
+	return n
 }
 
 func parseState(s string) (State, bool) {

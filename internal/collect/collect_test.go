@@ -194,3 +194,13 @@ func TestTitleIsCleaned(t *testing.T) {
 		t.Fatalf("topic %q", got[0].Topic)
 	}
 }
+
+func TestFromSnapshotListsEveryPane(t *testing.T) {
+	f := hostFake()
+	out, _, _ := snapshotFrom(f, []string{"do"})
+	snap, _ := rexcli.ParseSnapshot(out)
+	r := FromSnapshot("", snap)
+	if len(r.Panes) != 2 || !r.HasPane("block:Z") || !r.HasPane("block:C") || r.HasPane("block:F") {
+		t.Fatalf("panes %v", r.Panes)
+	}
+}

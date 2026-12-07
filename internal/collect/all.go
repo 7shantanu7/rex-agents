@@ -14,8 +14,19 @@ import (
 type HostResult struct {
 	Host       string
 	Sessions   []model.Session
-	SessionIDs []string // every Rex session on the host, for following events
+	SessionIDs []string // every Rex session on the host
+	Panes      []string // every terminal pane on the host
 	Err        error
+}
+
+// HasPane reports whether the host has the terminal pane id.
+func (r HostResult) HasPane(id string) bool {
+	for _, p := range r.Panes {
+		if p == id {
+			return true
+		}
+	}
+	return false
 }
 
 // CollectAll collects the local server and every host in `rex hosts` in

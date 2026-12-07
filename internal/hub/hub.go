@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"rex-mission-control/internal/collect"
@@ -35,11 +36,12 @@ type wire struct {
 	Host       string          `json:"host"`
 	Sessions   []model.Session `json:"sessions,omitempty"`
 	SessionIDs []string        `json:"session_ids,omitempty"`
+	Panes      []string        `json:"panes,omitempty"`
 	Err        string          `json:"err,omitempty"`
 }
 
 func toWire(r collect.HostResult) wire {
-	w := wire{Host: r.Host, Sessions: r.Sessions, SessionIDs: r.SessionIDs}
+	w := wire{Host: r.Host, Sessions: r.Sessions, SessionIDs: r.SessionIDs, Panes: r.Panes}
 	if r.Err != nil {
 		w.Err = r.Err.Error()
 	}
@@ -47,7 +49,7 @@ func toWire(r collect.HostResult) wire {
 }
 
 func (w wire) result() collect.HostResult {
-	r := collect.HostResult{Host: w.Host, Sessions: w.Sessions, SessionIDs: w.SessionIDs}
+	r := collect.HostResult{Host: w.Host, Sessions: w.Sessions, SessionIDs: w.SessionIDs, Panes: w.Panes}
 	if w.Err != "" {
 		r.Err = errors.New(w.Err)
 	}
@@ -57,17 +59,57 @@ func (w wire) result() collect.HostResult {
 // Start returns every host result, whether this list leads or follows. The
 // channel closes when ctx ends.
 func Start(ctx context.Context, path string, lead Lead) <-chan collect.HostResult {
+	out, _ := Connect(ctx, path, lead, nil)
+	return out
+}
+
+// Connect is Start with a refresh callback: calling the returned refresh
+// function notifies whichever list is currently leading (directly if this list
+// leads, or over the socket if it follows) to invoke onRefresh.
+func Connect(ctx context.Context, path string, lead Lead, onRefresh func()) (<-chan collect.HostResult, func()) {
 	out := make(chan collect.HostResult, 16)
+	var mu sync.Mutex
+	var followConn net.Conn
+	leading := false
+
+	refresh := func() {
+		mu.Lock()
+		isLead, conn := leading, followConn
+		mu.Unlock()
+		if isLead {
+			if onRefresh != nil {
+				onRefresh()
+			}
+			return
+		}
+		if conn != nil {
+			conn.Write([]byte("refresh\n"))
+		}
+	}
+
 	go func() {
 		defer close(out)
 		for ctx.Err() == nil {
 			if ln, err := net.Listen("unix", path); err == nil {
 				os.Chmod(path, 0o600)
-				runLeader(ctx, ln, lead, out)
+				mu.Lock()
+				leading = true
+				followConn = nil
+				mu.Unlock()
+				runLeader(ctx, ln, lead, onRefresh, out)
 				return
 			}
 			if conn, err := net.DialTimeout("unix", path, time.Second); err == nil {
+				mu.Lock()
+				leading = false
+				followConn = conn
+				mu.Unlock()
 				runFollower(ctx, conn, out)
+				mu.Lock()
+				if followConn == conn {
+					followConn = nil
+				}
+				mu.Unlock()
 				// The leader went away: wait a moment, so the followers
 				// don't all race for the socket at once, then try to lead.
 				select {
@@ -80,7 +122,7 @@ func Start(ctx context.Context, path string, lead Lead) <-chan collect.HostResul
 			os.Remove(path)
 		}
 	}()
-	return out
+	return out, refresh
 }
 
 type follower struct {
@@ -88,7 +130,7 @@ type follower struct {
 	lines chan []byte
 }
 
-func runLeader(ctx context.Context, ln net.Listener, lead Lead, out chan<- collect.HostResult) {
+func runLeader(ctx context.Context, ln net.Listener, lead Lead, onRefresh func(), out chan<- collect.HostResult) {
 	defer ln.Close()
 	results := lead(ctx)
 	// On the way out, wait for the feeds to stop (their channel closes once
@@ -160,12 +202,12 @@ func runLeader(ctx context.Context, ln net.Listener, lead Lead, out chan<- colle
 				return
 			}
 		case c := <-joined:
-			f := &follower{conn: c, lines: make(chan []byte, 64)}
+			f := &follower{conn: c, lines: make(chan []byte, max(64, len(order)))}
 			for _, h := range order {
 				f.lines <- latest[h]
 			}
 			followers[f] = true
-			go serve(f, left)
+			go serve(f, onRefresh, left)
 		case f := <-left:
 			drop(f)
 		}
@@ -173,11 +215,15 @@ func runLeader(ctx context.Context, ln net.Listener, lead Lead, out chan<- colle
 }
 
 // serve writes lines to one follower until its channel closes or it hangs up.
-func serve(f *follower, left chan<- *follower) {
+func serve(f *follower, onRefresh func(), left chan<- *follower) {
 	defer f.conn.Close()
-	go func() { // a follower never writes: a read returning means it hung up
-		var b [1]byte
-		f.conn.Read(b[:])
+	go func() { // a follower may send "refresh\n"; EOF means it hung up
+		sc := bufio.NewScanner(f.conn)
+		for sc.Scan() {
+			if sc.Text() == "refresh" && onRefresh != nil {
+				onRefresh()
+			}
+		}
 		f.conn.Close()
 	}()
 	for line := range f.lines {

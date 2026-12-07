@@ -21,10 +21,12 @@ type Streamer interface {
 }
 
 // ExecStreamer runs the feed script with `rex [-S host] do -e FEED --all`.
-type ExecStreamer struct{}
+type ExecStreamer struct {
+	RefreshSeconds int // safety-net re-read interval; <= 0 uses 30s
+}
 
-func (ExecStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
-	cmd := exec.CommandContext(ctx, rexcli.RexPath(), rexcli.FeedArgs(host)...)
+func (e ExecStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
+	cmd := exec.CommandContext(ctx, rexcli.RexPath(), rexcli.FeedArgsEvery(host, e.RefreshSeconds)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err

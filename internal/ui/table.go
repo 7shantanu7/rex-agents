@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/model"
 )
 
 // Age formats how long ago t was: 5s, 1m, 3h, 2d.
@@ -31,7 +32,27 @@ func RenderTable(w io.Writer, res []collect.HostResult, now time.Time) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "HOST\tSTATE\tAGE\tPROJECT\tTOPIC")
 	for _, s := range collect.Flatten(res) {
-		fmt.Fprintf(tw, "%s\t%s %s\t%s\t%s\t%s\n", s.HostName(), s.State.Mark(), s.State.Label(), Age(s.Since, now), s.Project, s.Topic)
+		st := fmt.Sprintf("%s %s", s.State.Mark(), s.State.Label())
+		if s.State == model.Blocked && s.Kind != "" {
+			st += " (" + s.Kind + ")"
+		}
+		proj := s.Project
+		if s.Subagents > 0 {
+			if proj != "" {
+				proj += fmt.Sprintf(" +%d", s.Subagents)
+			} else {
+				proj = fmt.Sprintf("+%d", s.Subagents)
+			}
+		}
+		topic := s.Topic
+		if (s.State == model.Blocked || s.State == model.Error) && s.Msg != "" {
+			if topic != "" {
+				topic += " — " + s.Msg
+			} else {
+				topic = s.Msg
+			}
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.HostName(), st, Age(s.Since, now), proj, topic)
 	}
 	tw.Flush()
 	for _, r := range res {

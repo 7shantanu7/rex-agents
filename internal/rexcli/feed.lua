@@ -1,7 +1,8 @@
 -- The feed: print a snapshot as one JSON line now, and again shortly after
 -- anything that can change the list, but only when it differs from the last
 -- one. Runs with `rex do --all` until mission stops it. A timer re-reads every
--- 30 seconds in case an event was missed; it prints only if something changed.
+-- REFRESH_SECONDS (default 30) in case an event was missed; it prints only if
+-- something changed.
 local last, pending = nil, false
 
 local function emit()
@@ -28,5 +29,5 @@ for _, ev in ipairs({
 }) do
   rex.on(ev, soon)
 end
-rex.every(30, emit)
+rex.every(REFRESH_SECONDS or 30, emit)
 emit()

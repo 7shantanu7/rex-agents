@@ -75,3 +75,39 @@ func TestAlerterMissingScriptIsSilent(t *testing.T) {
 	a.Observe(sess(model.Working))
 	a.Observe(sess(model.Done)) // must not panic or error
 }
+
+func TestAlerterObserveHostTracksEachHostSeparately(t *testing.T) {
+	p, log := alertScript(t)
+	a := NewAlerter(p)
+	local := []model.Session{{BlockID: "block:1", Host: "", State: model.Working, Topic: "Local task"}}
+	remote := []model.Session{{BlockID: "block:2", Host: "Oracle_Server", State: model.Working, Topic: "Remote task"}}
+	a.ObserveHost("", local)
+	a.ObserveHost("Oracle_Server", remote)
+	// Updating local must not forget remote's previous state.
+	a.ObserveHost("", local)
+	remote[0].State = model.Done
+	a.ObserveHost("Oracle_Server", remote)
+	got := readLog(t, log, 1)
+	if len(got) != 1 || got[0] != "Oracle_Server done Remote task" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAlerterPassesEnvVars(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "env.log")
+	path := filepath.Join(dir, "alert")
+	os.WriteFile(path, []byte("#!/bin/sh\necho \"$MISSION_HOST|$MISSION_STATE|$MISSION_PROJECT|$MISSION_BLOCK_ID|$MISSION_KIND|$MISSION_MSG\" >> "+log+"\n"), 0o755)
+	a := NewAlerter(path)
+	s := model.Session{Host: "Oracle_Server", BlockID: "block:99", SessionID: "session:S", Project: "api", Topic: "Fix", State: model.Working}
+	a.Observe([]model.Session{s})
+	s.State = model.Blocked
+	s.Kind = "permission"
+	s.Msg = "Allow bash"
+	a.Observe([]model.Session{s})
+	got := readLog(t, log, 1)
+	want := "Oracle_Server|needs you|api|block:99|permission|Allow bash"
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("got %v, want %q", got, want)
+	}
+}

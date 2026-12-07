@@ -87,6 +87,11 @@ func Path() string {
 	return filepath.Join(base, "rex-mission-control", "config.toml")
 }
 
+// AlertPath is the executable alert hook next to the settings file.
+func AlertPath() string {
+	return filepath.Join(filepath.Dir(Path()), "alert")
+}
+
 // Load reads the file at path over the defaults. A missing file is not an
 // error. A file that can't be used returns the defaults and an error that
 // names the bad setting.

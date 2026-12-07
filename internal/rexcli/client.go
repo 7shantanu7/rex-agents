@@ -42,43 +42,6 @@ func (c Client) Sessions(ctx context.Context) ([]SessionInfo, error) {
 	return v.Sessions, err
 }
 
-func (c Client) Blocks(ctx context.Context, sessionID string) ([]BlockInfo, error) {
-	var v struct {
-		Blocks []BlockInfo `json:"blocks"`
-	}
-	err := c.json(ctx, &v, "block", "ls", "-s", sessionID, "--json")
-	return v.Blocks, err
-}
-
-// Title returns the terminal's title and the name of the process that set it.
-func (c Client) Title(ctx context.Context, blockID string) (title, ownerName string, err error) {
-	var v struct {
-		Title string `json:"title"`
-		Owner owner  `json:"owner"`
-	}
-	err = c.json(ctx, &v, "block", "call", "-b", blockID, "title")
-	return v.Title, v.Owner.Name, err
-}
-
-// Pwd returns the terminal's working directory as a plain path.
-func (c Client) Pwd(ctx context.Context, blockID string) (string, error) {
-	var v struct {
-		Pwd string `json:"pwd"`
-	}
-	if err := c.json(ctx, &v, "block", "call", "-b", blockID, "pwd"); err != nil {
-		return "", err
-	}
-	return plainPath(v.Pwd), nil
-}
-
-func (c Client) ProgramStatus(ctx context.Context, blockID string) ([]StatusRecord, error) {
-	var v rawStatus
-	if err := c.json(ctx, &v, "block", "call", "-b", blockID, "program_status"); err != nil {
-		return nil, err
-	}
-	return v.records(), nil
-}
-
 func (c Client) Capture(ctx context.Context, blockID string) (string, error) {
 	out, err := c.run(ctx, "block", "capture", "-b", blockID)
 	return string(out), err
@@ -129,14 +92,4 @@ func Hosts(ctx context.Context, r Runner) ([]string, error) {
 		}
 	}
 	return hosts, sc.Err()
-}
-
-// Foreground returns the name and working folder of the terminal's
-// foreground process right now.
-func (c Client) Foreground(ctx context.Context, blockID string) (name, cwd string, err error) {
-	var v struct {
-		Foreground owner `json:"foreground"`
-	}
-	err = c.json(ctx, &v, "block", "call", "-b", blockID, "process")
-	return v.Foreground.program(), v.Foreground.Cwd, err
 }

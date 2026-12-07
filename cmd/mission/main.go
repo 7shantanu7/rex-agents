@@ -7,7 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -29,14 +29,16 @@ import (
 const usage = `mission: every Claude Code session on every Rex server
 
 Usage:
-  mission [--json]       list sessions
-  mission watch          live list
-  mission go NAME        jump to a session
-  mission show NAME      print a session's screen
-  mission dock|undock    add or remove the list pane in every tab
-  mission doctor         check the setup
-  mission config         show the settings and where the file is
-  mission config init    write a settings file to edit
+  mission [--json]           list sessions
+  mission watch              live list
+  mission go NAME            jump to a session
+  mission next               jump to the next session waiting for you
+  mission show NAME          print a session's screen
+  mission dock [--toggle]    add (or toggle) the list pane in every tab
+  mission undock             remove the list pane in every tab
+  mission doctor             check the setup
+  mission config             show the settings and where the file is
+  mission config init        write a settings file to edit
 
 Flags:
 `
@@ -46,6 +48,7 @@ var (
 	timeout = flag.Duration("timeout", 5*time.Second, "time limit per host")
 	client  = flag.String("client", "", "Rex app client id to jump with")
 	pick    = flag.Bool("pick", false, "with watch: exit after one jump")
+	toggle  = flag.Bool("toggle", false, "with dock: close lists if any tab has one, else open them")
 	session = flag.String("session", "", "with dock/undock: the Rex session (default: the one this runs in)")
 )
 
@@ -76,13 +79,50 @@ func main() {
 		}
 		ui.RenderTable(os.Stdout, res, time.Now())
 	case "watch":
-		home, _ := os.UserHomeDir()
-		lead := live.Lead(live.ExecStreamer{}, r, settings.KeepHost, live.LeadOptions{})
+		var cfgMu sync.RWMutex
+		curCfg := settings
+		keepHost := func(h string) bool {
+			cfgMu.RLock()
+			defer cfgMu.RUnlock()
+			return curCfg.KeepHost(h)
+		}
+		recheckNow := make(chan struct{}, 1)
+		onLeaderRefresh := func() {
+			if c, err := config.Load(config.Path()); err == nil {
+				cfgMu.Lock()
+				curCfg = c
+				cfgMu.Unlock()
+			}
+			select {
+			case recheckNow <- struct{}{}:
+			default:
+			}
+		}
+		lead := live.Lead(
+			live.ExecStreamer{RefreshSeconds: settings.List.RefreshSeconds},
+			r, keepHost,
+			live.LeadOptions{RecheckNow: recheckNow, AlertPath: config.AlertPath()},
+		)
+		var refreshMu sync.Mutex
+		var hubRefresh func()
 		app := ui.NewApp(ctx, ui.AppConfig{
-			Source: func(ctx context.Context) <-chan collect.HostResult { return hub.Start(ctx, hub.Path(), lead) },
-			Runner: r, Client: *client, Pick: *pick,
-			AlertPath: filepath.Join(home, ".config", "rex-mission-control", "alert"),
-			Settings:  settings, SettingsPath: config.Path(),
+			Source: func(ctx context.Context) <-chan collect.HostResult {
+				ch, poke := hub.Connect(ctx, hub.Path(), lead, onLeaderRefresh)
+				refreshMu.Lock()
+				hubRefresh = poke
+				refreshMu.Unlock()
+				return ch
+			},
+			Runner: r, Timeout: *timeout, Client: *client, Pick: *pick, OwnPane: os.Getenv("REX_BLOCK"),
+			OnRefresh: func() {
+				refreshMu.Lock()
+				poke := hubRefresh
+				refreshMu.Unlock()
+				if poke != nil {
+					poke()
+				}
+			},
+			Settings: settings, SettingsPath: config.Path(),
 		})
 		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		app.Shutdown() // stop the rex events processes before exiting
@@ -91,6 +131,17 @@ func main() {
 		sid := *session
 		if sid == "" {
 			sid = mySession(ctx, r)
+		}
+		if cmd == "dock" && *toggle {
+			bin, _ := os.Executable()
+			docked, n, err := dock.Toggle(ctx, r, sid, bin, settings.Dock.Width, settings.Dock.MaxShare)
+			exitOn(err)
+			if docked {
+				fmt.Printf("docked %d tab(s)\n", n)
+			} else {
+				fmt.Printf("undocked %d tab(s)\n", n)
+			}
+			return
 		}
 		var n int
 		var err error
@@ -124,8 +175,12 @@ func main() {
 		if !doctor.Print(os.Stdout, doctor.Run(ctx, r, rexcli.RexPath())) {
 			os.Exit(1)
 		}
+	case "next":
+		s, err := match.Next(collect.Flatten(collect.CollectAll(ctx, r, *timeout, settings.KeepHost)))
+		exitOn(err)
+		exitOn(jump.Go(ctx, r, s, *client))
 	case "go", "show":
-		s := find(ctx, r, arg(1))
+		s := find(ctx, r, arg(1), settings.KeepHost)
 		if cmd == "go" {
 			exitOn(jump.Go(ctx, r, s, *client))
 			return
@@ -140,12 +195,12 @@ func main() {
 	}
 }
 
-// find collects every host and matches NAME to exactly one session.
-func find(ctx context.Context, r rexcli.Runner, name string) model.Session {
+// find collects every kept host and matches NAME to exactly one session.
+func find(ctx context.Context, r rexcli.Runner, name string, keep func(string) bool) model.Session {
 	if name == "" {
 		exitOn(fmt.Errorf("give a session name: part of its topic or project, or its id"))
 	}
-	s, err := match.Find(collect.Flatten(collect.CollectAll(ctx, r, *timeout, nil)), name)
+	s, err := match.Find(collect.Flatten(collect.CollectAll(ctx, r, *timeout, keep)), name)
 	exitOn(err)
 	return s
 }

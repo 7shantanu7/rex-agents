@@ -9,7 +9,10 @@ import (
 	"rex-mission-control/internal/model"
 )
 
-var ErrNoMatch = errors.New("no session matches")
+var (
+	ErrNoMatch   = errors.New("no session matches")
+	ErrNoWaiting = errors.New("no session is waiting for you")
+)
 
 // AmbiguousError lists every session a name matched.
 type AmbiguousError struct {
@@ -65,4 +68,36 @@ func Find(all []model.Session, name string) (model.Session, error) {
 		}
 	}
 	return model.Session{}, fmt.Errorf("%w %q", ErrNoMatch, name)
+}
+
+// Next picks the highest-priority session waiting for attention: Blocked
+// ("needs you") first, then Done, then Error. Within a state, it prefers the
+// session that has been waiting the longest (oldest non-zero Since).
+func Next(all []model.Session) (model.Session, error) {
+	for _, want := range []model.State{model.Blocked, model.Done, model.Error} {
+		var best *model.Session
+		for i := range all {
+			s := &all[i]
+			if s.State != want {
+				continue
+			}
+			if best == nil || older(s, best) {
+				best = s
+			}
+		}
+		if best != nil {
+			return *best, nil
+		}
+	}
+	return model.Session{}, ErrNoWaiting
+}
+
+func older(a, b *model.Session) bool {
+	if a.Since.IsZero() {
+		return false
+	}
+	if b.Since.IsZero() {
+		return true
+	}
+	return a.Since.Before(b.Since)
 }

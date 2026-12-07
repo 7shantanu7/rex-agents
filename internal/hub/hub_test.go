@@ -215,3 +215,40 @@ func TestLeaderWaitsForFeedsToStop(t *testing.T) {
 		t.Fatal("closed before the feeds stopped")
 	}
 }
+
+func TestPanesReachFollowers(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := sockPath(t)
+	l1 := newLead()
+	Start(ctx, p, l1.run)
+	time.Sleep(50 * time.Millisecond)
+	ch2 := Start(ctx, p, newLead().run)
+	time.Sleep(100 * time.Millisecond)
+	l1.push <- collect.HostResult{Panes: []string{"block:ME"}}
+	if r := next(t, ch2); !r.HasPane("block:ME") {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestFollowerRefreshPokesLeader(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := sockPath(t)
+	var pokes atomic.Int32
+	l1 := newLead()
+	_, refresh1 := Connect(ctx, p, l1.run, func() { pokes.Add(1) })
+	time.Sleep(50 * time.Millisecond)
+	_, refresh2 := Connect(ctx, p, newLead().run, nil)
+	time.Sleep(100 * time.Millisecond)
+
+	refresh1()
+	refresh2()
+	deadline := time.Now().Add(2 * time.Second)
+	for pokes.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if pokes.Load() != 2 {
+		t.Fatalf("leader poked %d times, want 2", pokes.Load())
+	}
+}

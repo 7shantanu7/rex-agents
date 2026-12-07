@@ -152,3 +152,17 @@ func TestDockUsesWidthSetting(t *testing.T) {
 	}
 	t.Fatal("no split")
 }
+
+func TestToggleDocksWhenEmptyAndUndocksWhenPresent(t *testing.T) {
+	f := fake(t)
+	docked, n, err := Toggle(context.Background(), f, sess, "/bin/mission", 0.2, 0.5)
+	if err != nil || !docked || n != 2 {
+		t.Fatalf("toggle dock: docked=%v n=%d err=%v", docked, n, err)
+	}
+	f2 := &rexcli.FakeRunner{Responses: map[string][]byte{"session inspect " + sess + " --json": []byte(
+		`{"windows":[{"window_id":"window:W","layers":[{"kind":"tiled","blocks":[{"block_id":"block:M","label":"mission"}]}]}]}`)}}
+	docked, n, err = Toggle(context.Background(), f2, sess, "/bin/mission", 0.2, 0.5)
+	if err != nil || docked || n != 1 {
+		t.Fatalf("toggle undock: docked=%v n=%d err=%v", docked, n, err)
+	}
+}

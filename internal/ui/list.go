@@ -37,7 +37,11 @@ func ApplyColors(c config.Colors) {
 	bar = lipgloss.NewStyle().Foreground(accent)
 	dim = lipgloss.NewStyle().Foreground(lipgloss.Color(c.Dim))
 	topic = lipgloss.NewStyle().Foreground(lipgloss.Color(c.Text))
-	topicHi = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Bold(false)
+	if c.Text == config.Default().Colors.Text {
+		topicHi = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "235", Dark: "252"}).Bold(false)
+	} else {
+		topicHi = lipgloss.NewStyle().Foreground(lipgloss.Color(c.Text)).Bold(true)
+	}
 }
 
 // ListOpts are the display settings and the blink phase.
@@ -94,6 +98,9 @@ func RenderLinesOpts(ss []model.Session, offline map[string]error, width, cursor
 		if t == "" {
 			t = "untitled"
 		}
+		if s.Subagents > 0 && (o.Compact || o.HideProject) {
+			t += fmt.Sprintf(" +%d", s.Subagents)
+		}
 		// Line 1: gutter(2) mark(1) space(1) topic … age
 		room := width - 4 - runewidth.StringWidth(age) - 1
 		if room < 6 {
@@ -106,18 +113,26 @@ func RenderLinesOpts(ss []model.Session, offline map[string]error, width, cursor
 			mark = " "
 		}
 		add(gutter+mark+" "+ts.Render(t)+strings.Repeat(" ", pad)+dim.Render(age), Key(s))
-		if o.Compact || o.HideProject {
+		if o.Compact {
 			continue
 		}
-		// Line 2: the project and, for remote sessions, the host, both dim.
-		where := s.Project
-		if where == "" {
-			where = "claude"
+		if !o.HideProject {
+			// Line 2: the project, remote host, and active subagent count, all dim.
+			where := s.Project
+			if where == "" {
+				where = "claude"
+			}
+			if s.Host != "" {
+				where += " @" + s.Host
+			}
+			if s.Subagents > 0 {
+				where += fmt.Sprintf(" +%d", s.Subagents)
+			}
+			add(gutter+"  "+dim.Render(runewidthTruncate(where, width-4)), Key(s))
 		}
-		if s.Host != "" {
-			where += " @" + s.Host
+		if detail := sessionDetail(s); detail != "" {
+			add(gutter+"  "+dim.Render(runewidthTruncate(detail, width-4)), Key(s))
 		}
-		add(gutter+"  "+dim.Render(runewidthTruncate(where, width-4)), Key(s))
 	}
 	hosts := make([]string, 0, len(offline))
 	for h := range offline {
@@ -181,4 +196,22 @@ func Rule(width int) string {
 
 func runewidthTruncate(s string, width int) string {
 	return runewidth.Truncate(strings.ReplaceAll(s, "\n", " "), max(width, 1), "…")
+}
+
+// sessionDetail returns a one-line reason why a session needs attention
+// (blocked or errored), or "" when none applies.
+func sessionDetail(s model.Session) string {
+	if s.State != model.Blocked && s.State != model.Error {
+		return ""
+	}
+	if s.Kind != "" && s.Msg != "" {
+		if strings.HasPrefix(strings.ToLower(s.Msg), strings.ToLower(s.Kind)) {
+			return s.Msg
+		}
+		return s.Kind + ": " + s.Msg
+	}
+	if s.Kind != "" {
+		return s.Kind
+	}
+	return s.Msg
 }

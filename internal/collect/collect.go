@@ -40,6 +40,7 @@ func FromSnapshot(host string, snap []rexcli.SnapSession) HostResult {
 			if !strings.HasPrefix(b.Block.Flavor, "com.superlogical.terminal") {
 				continue
 			}
+			r.Panes = append(r.Panes, b.Block.ID)
 			if ss := fromSnap(host, s.ID, b); ss != nil {
 				r.Sessions = append(r.Sessions, *ss)
 			}
@@ -65,7 +66,7 @@ func fromSnap(host, sessionID string, b rexcli.SnapBlock) *model.Session {
 	return &model.Session{
 		Host: host, SessionID: sessionID, WindowID: b.Block.WindowID, BlockID: b.Block.ID,
 		State: state, Kind: kind, Msg: clean(msg), Topic: clean(b.Title), Dir: dir,
-		Project: model.ProjectName(dir, host == ""), Since: since,
+		Project: model.ProjectName(dir, host == ""), Subagents: model.Subagents(b.Records, b.FgName), Since: since,
 	}
 }
 

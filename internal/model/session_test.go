@@ -127,3 +127,25 @@ func TestStateRoundTripsThroughJSON(t *testing.T) {
 		t.Fatal("unknown state accepted")
 	}
 }
+
+func TestSubagentsCountsActiveChildren(t *testing.T) {
+	w1 := rec("working", "", "claude-code")
+	w1.ID = "agent/1"
+	b1 := rec("blocked", "permission", "claude-code")
+	b1.ID = "agent/2"
+	d1 := rec("done", "", "claude-code")
+	d1.ID = "agent/3"
+	e1 := rec("error", "", "claude-code")
+	e1.ID = "agent/4"
+	other := rec("working", "", "cargo")
+	other.ID = "cargo/1"
+
+	recs := []rexcli.StatusRecord{rec("working", "", "claude-code"), w1, b1, d1, e1, other}
+	if got := Subagents(recs, "claude.exe"); got != 3 {
+		t.Fatalf("live subagents = %d, want 3", got)
+	}
+	// When claude is no longer in the foreground, only error subagents remain non-stale.
+	if got := Subagents(recs, "zsh"); got != 1 {
+		t.Fatalf("dead-proc subagents = %d, want 1", got)
+	}
+}

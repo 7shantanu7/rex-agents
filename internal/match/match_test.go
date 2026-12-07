@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"rex-mission-control/internal/model"
 )
@@ -66,5 +67,32 @@ func TestFindAmbiguousShowsShortIDsThatMatch(t *testing.T) {
 	got, err := Find(same, "aaaa1111")
 	if err != nil || got.BlockID != same[1].BlockID {
 		t.Fatalf("short id did not match: %+v %v", got, err)
+	}
+}
+
+func TestNextPrefersOldestBlockedThenDoneThenError(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	ss := []model.Session{
+		{BlockID: "w", State: model.Working, Since: t0},
+		{BlockID: "d-new", State: model.Done, Since: t0.Add(5 * time.Minute)},
+		{BlockID: "d-old", State: model.Done, Since: t0.Add(1 * time.Minute)},
+		{BlockID: "b-new", State: model.Blocked, Since: t0.Add(4 * time.Minute)},
+		{BlockID: "b-old", State: model.Blocked, Since: t0.Add(2 * time.Minute)},
+		{BlockID: "e", State: model.Error, Since: t0},
+	}
+	got, err := Next(ss)
+	if err != nil || got.BlockID != "b-old" {
+		t.Fatalf("got %+v %v, want b-old", got, err)
+	}
+	got, err = Next(ss[:3])
+	if err != nil || got.BlockID != "d-old" {
+		t.Fatalf("got %+v %v, want d-old", got, err)
+	}
+	got, err = Next([]model.Session{{BlockID: "w", State: model.Working}, {BlockID: "e", State: model.Error}})
+	if err != nil || got.BlockID != "e" {
+		t.Fatalf("got %+v %v, want e", got, err)
+	}
+	if _, err := Next([]model.Session{{BlockID: "w", State: model.Working}, {BlockID: "i", State: model.Idle}}); !errors.Is(err, ErrNoWaiting) {
+		t.Fatalf("got %v, want ErrNoWaiting", err)
 	}
 }

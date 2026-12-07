@@ -92,6 +92,10 @@ func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string, width, ma
 	if err != nil {
 		return 0, err
 	}
+	return dockLayout(ctx, r, sessionID, bin, width, maxShare, l)
+}
+
+func dockLayout(ctx context.Context, r rexcli.Runner, sessionID, bin string, width, maxShare float64, l layout) (int, error) {
 	n := 0
 	for _, w := range l.Windows {
 		has := false
@@ -148,6 +152,31 @@ func Undock(ctx context.Context, r rexcli.Runner, sessionID string) (int, error)
 	if err != nil {
 		return 0, err
 	}
+	return undockLayout(ctx, r, l)
+}
+
+// Toggle closes every mission list if any tab in the session has one, or docks
+// every tab otherwise. docked is true when it opened lists, false when it closed them.
+func Toggle(ctx context.Context, r rexcli.Runner, sessionID, bin string, width, maxShare float64) (docked bool, n int, err error) {
+	l, err := inspect(ctx, r, sessionID)
+	if err != nil {
+		return false, 0, err
+	}
+	for _, w := range l.Windows {
+		for _, ly := range w.Layers {
+			for _, b := range ly.Blocks {
+				if b.Label == Label {
+					n, err = undockLayout(ctx, r, l)
+					return false, n, err
+				}
+			}
+		}
+	}
+	n, err = dockLayout(ctx, r, sessionID, bin, width, maxShare, l)
+	return true, n, err
+}
+
+func undockLayout(ctx context.Context, r rexcli.Runner, l layout) (int, error) {
 	n := 0
 	for _, w := range l.Windows {
 		for _, ly := range w.Layers {

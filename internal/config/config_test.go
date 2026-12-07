@@ -112,10 +112,16 @@ func TestPathFollowsXDG(t *testing.T) {
 	if p := Path(); p != "/x/rex-mission-control/config.toml" {
 		t.Fatalf("path %q", p)
 	}
+	if p := AlertPath(); p != "/x/rex-mission-control/alert" {
+		t.Fatalf("alert path %q", p)
+	}
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "/h")
 	if p := Path(); p != "/h/.config/rex-mission-control/config.toml" {
 		t.Fatalf("path %q", p)
+	}
+	if p := AlertPath(); p != "/h/.config/rex-mission-control/alert" {
+		t.Fatalf("alert path %q", p)
 	}
 }
 

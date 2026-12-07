@@ -1,9 +1,19 @@
--- rex-mission-control: a key that opens the session picker.
+-- rex-mission-control: shortcuts and command palette actions for Rex.
 -- Loaded from init.lua by install.sh. Set MISSION_KEY above the loading line
--- to change the key, or to false for no key. MISSION_BIN overrides the binary.
+-- to change the picker key (or false for no key), MISSION_NEXT_KEY to bind
+-- jumping to the next waiting session (e.g. "cmd+shift+n"), and MISSION_BIN
+-- to override the binary.
 local key = MISSION_KEY
 if key == nil then key = "cmd+shift+m" end
+local next_key = MISSION_NEXT_KEY
 local bin = MISSION_BIN or (os.getenv("HOME") .. "/.local/bin/mission")
+
+local function run_mission(args, label)
+  local r = rex.exec(args)
+  if r and not r.ok then
+    error(r.stderr ~= "" and r.stderr or (label .. " exited " .. tostring(r.code)), 0)
+  end
+end
 
 rex.action{
   name = "mission_pick",
@@ -44,13 +54,43 @@ rex.action{
 }
 
 rex.action{
+  name = "mission_next",
+  title = "Mission: Jump to Next Waiting Session",
+  description = "Jump directly to the oldest session that needs you or finished.",
+  category = "Mission",
+  keywords = "claude next waiting blocked done jump",
+  run = function()
+    run_mission({ bin, "next" }, "mission next")
+  end,
+}
+
+rex.action{
   name = "mission_dock",
   title = "Mission: Open List in Every Tab",
   category = "Mission",
   run = function(ctx)
-    local r = rex.exec({ bin, "dock", "--session", ctx.session_id })
-    if r and not r.ok then error(r.stderr ~= "" and r.stderr or ("mission dock exited " .. tostring(r.code)), 0) end
+    run_mission({ bin, "dock", "--session", ctx.session_id }, "mission dock")
+  end,
+}
+
+rex.action{
+  name = "mission_undock",
+  title = "Mission: Close List in Every Tab",
+  category = "Mission",
+  run = function(ctx)
+    run_mission({ bin, "undock", "--session", ctx.session_id }, "mission undock")
+  end,
+}
+
+rex.action{
+  name = "mission_toggle_dock",
+  title = "Mission: Toggle List in Every Tab",
+  category = "Mission",
+  keywords = "claude dock undock sidebar toggle",
+  run = function(ctx)
+    run_mission({ bin, "dock", "--toggle", "--session", ctx.session_id }, "mission dock --toggle")
   end,
 }
 
 if key then rex.bind(key, "mission_pick") end
+if next_key then rex.bind(next_key, "mission_next") end

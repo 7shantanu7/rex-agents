@@ -33,51 +33,12 @@ func TestSessions(t *testing.T) {
 	}
 }
 
-func TestBlocks(t *testing.T) {
-	f := &FakeRunner{Responses: map[string][]byte{"block ls -s " + sess + " --json": fixture(t, "block_ls.json")}}
-	got, err := local(f).Blocks(context.Background(), sess)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) == 0 || got[0].ID != blk || got[0].WindowID == "" || !strings.HasPrefix(got[0].Flavor, "com.superlogical.terminal") {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestTitleReturnsOwner(t *testing.T) {
-	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " title": fixture(t, "title.json")}}
-	title, owner, err := local(f).Title(context.Background(), blk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if title != "Rex recommended settings" || owner != "claude.exe" {
-		t.Fatalf("got %q %q", title, owner)
-	}
-}
-
-func TestPwdStripsFileURL(t *testing.T) {
-	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " pwd": fixture(t, "pwd.json")}}
-	got, err := local(f).Pwd(context.Background(), blk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "/Users/shantanu" {
+func TestPlainPathStripsFileURL(t *testing.T) {
+	if got := plainPath("file://localhost/Users/shantanu"); got != "/Users/shantanu" {
 		t.Fatalf("got %q", got)
 	}
-}
-
-func TestProgramStatus(t *testing.T) {
-	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " program_status": fixture(t, "program_status.json")}}
-	got, err := local(f).ProgramStatus(context.Background(), blk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("got %+v", got)
-	}
-	r := got[0]
-	if r.State != "working" || r.App != "claude-code" || r.EffectiveApp != "claude-code" || r.OwnerName != "claude.exe" || r.OwnerPID != 28140 || r.UpdatedAt.IsZero() || r.Msg == "" {
-		t.Fatalf("got %+v", r)
+	if got := plainPath("/Users/shantanu"); got != "/Users/shantanu" {
+		t.Fatalf("got %q", got)
 	}
 }
 
@@ -152,14 +113,6 @@ func TestFakeRunnerUnknownCallErrors(t *testing.T) {
 	}
 }
 
-func TestForeground(t *testing.T) {
-	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " process": fixture(t, "process.json")}}
-	got, cwd, err := local(f).Foreground(context.Background(), blk)
-	if err != nil || got != "claude.exe" || cwd != "/Users/shantanu" {
-		t.Fatalf("got %q %q %v", got, cwd, err)
-	}
-}
-
 // A multi-line argument (the snapshot script) is not repeated in errors.
 func TestExecRunnerErrorLeavesOutScripts(t *testing.T) {
 	_, err := ExecRunner{Bin: "/bin/sh"}.Run(context.Background(), "-c", "echo boom >&2; exit 3\n# the rest of a long script")
@@ -210,10 +163,14 @@ func TestFeedArgsRunOneScriptForEverySession(t *testing.T) {
 	if len(a) != 6 || a[0] != "-S" || a[1] != "Oracle_Server" || a[2] != "do" || a[3] != "-e" || a[5] != "--all" {
 		t.Fatalf("args %q", a[:min(len(a), 3)])
 	}
-	if !strings.Contains(a[4], "rex.on(") || !strings.Contains(a[4], "local function snapshot()") {
+	if !strings.Contains(a[4], "rex.on(") || !strings.Contains(a[4], "local function snapshot()") || !strings.Contains(a[4], "local REFRESH_SECONDS = 30") {
 		t.Fatal("feed script missing its parts")
 	}
 	if l := FeedArgs(""); l[0] != "do" {
 		t.Fatalf("local args %q", l[0])
+	}
+	custom := FeedArgsEvery("", 12)
+	if !strings.Contains(custom[2], "local REFRESH_SECONDS = 12") {
+		t.Fatalf("custom refresh not embedded: %q", custom[2][:min(len(custom[2]), 60)])
 	}
 }

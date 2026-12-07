@@ -183,9 +183,13 @@ func TestApplyColors(t *testing.T) {
 	t.Cleanup(func() { ApplyColors(config.Default().Colors) })
 	c := config.Default().Colors
 	c.NeedsYou = "#ff0000"
+	c.Text = "#112233"
 	ApplyColors(c)
 	if stateColor[model.Blocked] != "#ff0000" || old == "#ff0000" {
 		t.Fatalf("color %v", stateColor[model.Blocked])
+	}
+	if got := topicHi.GetForeground(); got != lipgloss.Color("#112233") {
+		t.Fatalf("selected topic ignored custom text color: %v", got)
 	}
 }
 
@@ -194,5 +198,31 @@ func TestAgeUnderAMinuteIsNow(t *testing.T) {
 	ss := []model.Session{{BlockID: "a", State: model.Working, Topic: "t", Since: at.Add(-20 * time.Second)}}
 	if p := plain(must(RenderLines(ss, nil, 30, -1))); !strings.HasSuffix(strings.TrimRight(p[0], " "), "now") {
 		t.Fatalf("line %q", p[0])
+	}
+}
+
+func TestCardShowsKindMsgAndSubagents(t *testing.T) {
+	ss := []model.Session{
+		{BlockID: "b", State: model.Blocked, Kind: "permission", Msg: "Allow bash", Project: "api", Topic: "Fix login", Subagents: 2},
+		{BlockID: "w", State: model.Working, Msg: "ignored while working", Project: "web", Topic: "Build"},
+	}
+	lines, idx := RenderLines(ss, nil, 40, -1)
+	p := plain(lines)
+	if len(p) != 6 { // 3 lines for blocked + 1 blank + 2 lines for working
+		t.Fatalf("lines (%d): %q", len(p), p)
+	}
+	if !strings.Contains(p[1], "api +2") || !strings.Contains(p[2], "permission: Allow bash") {
+		t.Fatalf("blocked card: %q", p[:3])
+	}
+	if idx[2] != "b" {
+		t.Fatalf("detail line idx %q, want b", idx[2])
+	}
+	if strings.Contains(strings.Join(p[4:], "\n"), "ignored while working") {
+		t.Fatalf("working card should not render msg: %q", p[4:])
+	}
+	// Compact mode stays one line per session and shows subagent count inline.
+	cp := plain(must(RenderLinesOpts(ss, nil, 40, -1, ListOpts{Compact: true})))
+	if len(cp) != 2 || !strings.Contains(cp[0], "+2") {
+		t.Fatalf("compact: %q", cp)
 	}
 }

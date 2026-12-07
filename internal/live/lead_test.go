@@ -2,7 +2,9 @@ package live
 
 import (
 	"context"
+	"io"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -103,4 +105,94 @@ func TestLeadClosesAfterCancel(t *testing.T) {
 			t.Fatal("not closed")
 		}
 	}
+}
+
+// RecheckNow starts feeds for newly kept hosts and stops feeds for newly
+// skipped hosts.
+func TestLeadRecheckNowStartsAndStopsHosts(t *testing.T) {
+	var mu sync.Mutex
+	active := map[string]bool{}
+	s := funcStreamer(func(ctx context.Context, host string) (io.ReadCloser, error) {
+		mu.Lock()
+		active[host] = true
+		mu.Unlock()
+		pr, pw := io.Pipe()
+		go func() {
+			pw.Write([]byte(snapLine + "\n"))
+			<-ctx.Done()
+			mu.Lock()
+			delete(active, host)
+			mu.Unlock()
+			pw.Close()
+		}()
+		return pr, nil
+	})
+	skipLab := true
+	keep := func(h string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return !(skipLab && h == "Lab")
+	}
+	recheck := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := Lead(s, hostsRunner("Lab  ssh://u@l  stored\n"), keep, LeadOptions{
+		Recheck:    time.Hour,
+		RecheckNow: recheck,
+	})(ctx)
+	go func() {
+		for range ch {
+		}
+	}()
+	waitFor := func(wantLab bool) {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			mu.Lock()
+			got := active["Lab"]
+			mu.Unlock()
+			if got == wantLab {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("Lab active=%v, want %v", !wantLab, wantLab)
+	}
+	waitFor(false)
+
+	mu.Lock()
+	skipLab = false
+	mu.Unlock()
+	recheck <- struct{}{}
+	waitFor(true)
+
+	mu.Lock()
+	skipLab = true
+	mu.Unlock()
+	recheck <- struct{}{}
+	waitFor(false)
+}
+
+func TestLeadRunsAlertHookOnTransition(t *testing.T) {
+	workingLine := strings.Replace(snapLine, `"state":"done"`, `"state":"working"`, 1)
+	p, log := alertScript(t)
+	s := funcStreamer(func(ctx context.Context, host string) (io.ReadCloser, error) {
+		return blockingReader(ctx, workingLine+"\n"+snapLine+"\n"), nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := Lead(s, hostsRunner(""), nil, LeadOptions{Recheck: time.Hour, AlertPath: p})(ctx)
+	go func() {
+		for range ch {
+		}
+	}()
+	got := readLog(t, log, 1)
+	if len(got) != 1 || got[0] != "local done Fix login" {
+		t.Fatalf("got alerts %v", got)
+	}
+}
+
+type funcStreamer func(ctx context.Context, host string) (io.ReadCloser, error)
+
+func (f funcStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
+	return f(ctx, host)
 }

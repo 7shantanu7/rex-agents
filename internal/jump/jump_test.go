@@ -95,14 +95,13 @@ func TestGoOverrideSkipsLookup(t *testing.T) {
 func TestGoExplainsRemoteControlOff(t *testing.T) {
 	f := &rexcli.FakeRunner{
 		Responses: map[string][]byte{"client ls --json": []byte(oneApp)},
-		Errs: map[string]error{"-C client:APP do session.select session_id=session:S window_id=window:W": errors.New("rex -C client:APP do session.select: Remote Control is off")},
+		Errs:      map[string]error{"-C client:APP do session.select session_id=session:S window_id=window:W": errors.New("rex -C client:APP do session.select: Remote Control is off")},
 	}
 	err := Go(context.Background(), f, local, "")
 	if err == nil || !strings.Contains(err.Error(), "Settings") {
 		t.Fatalf("got %v", err)
 	}
 }
-
 
 // The app applies session.select a moment later and resets the window's
 // focus, so Go must re-focus until the pane really has focus.
