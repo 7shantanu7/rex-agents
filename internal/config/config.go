@@ -165,7 +165,6 @@ func (c Config) KeepHost(host string) bool {
 	return true
 }
 
-func (c Config) Refresh() time.Duration    { return time.Duration(c.List.RefreshSeconds) * time.Second }
 func (c Config) BlinkEvery() time.Duration { return time.Duration(c.List.BlinkMS) * time.Millisecond }
 
 // Init writes Template to path, making its folder. It never overwrites.

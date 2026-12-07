@@ -102,8 +102,8 @@ func TestKeepHost(t *testing.T) {
 
 func TestDurations(t *testing.T) {
 	c := Default()
-	if c.Refresh() != 30*time.Second || c.BlinkEvery() != 600*time.Millisecond {
-		t.Fatalf("%v %v", c.Refresh(), c.BlinkEvery())
+	if c.BlinkEvery() != 600*time.Millisecond {
+		t.Fatalf("%v", c.BlinkEvery())
 	}
 }
 
