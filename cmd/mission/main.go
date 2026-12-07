@@ -2,8 +2,15 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"fmt"
 	"os"
+	"time"
+
+	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/rexcli"
+	"rex-mission-control/internal/ui"
 )
 
 const usage = `mission: every Claude Code session on every Rex server
@@ -15,9 +22,39 @@ Usage:
   mission show NAME      print a session's screen
   mission dock|undock    add or remove the list pane in every tab
   mission doctor         check the setup
+
+Flags:
 `
 
+var (
+	jsonOut = flag.Bool("json", false, "print JSON")
+	timeout = flag.Duration("timeout", 5*time.Second, "time limit per host")
+)
+
 func main() {
-	fmt.Fprint(os.Stderr, usage)
-	os.Exit(2)
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage); flag.PrintDefaults() }
+	flag.Parse()
+	r := rexcli.ExecRunner{}
+	ctx := context.Background()
+
+	switch cmd := flag.Arg(0); cmd {
+	case "":
+		res := collect.CollectAll(ctx, r, *timeout)
+		if *jsonOut {
+			exitOn(ui.RenderJSON(os.Stdout, res))
+			return
+		}
+		ui.RenderTable(os.Stdout, res, time.Now())
+	default:
+		fmt.Fprintf(os.Stderr, "mission: unknown command %q\n\n", cmd)
+		flag.Usage()
+		os.Exit(2)
+	}
+}
+
+func exitOn(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mission:", err)
+		os.Exit(1)
+	}
 }
