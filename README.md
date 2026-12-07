@@ -1,0 +1,88 @@
+# rex-mission-control
+
+Every Claude Code session you run in [Rex](https://rex.superlogical.com), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
+
+```
+mission  ▲ 1 needs you  ✔ 2 done  ● 1 working
+1 ▲ api  Fix the login redirect
+2 ✔ web  Add dark mode  @Oracle_Server
+3 ✔ resume  Tailor resume for Stripe
+4 ● infra  Bump Terraform providers
+```
+
+## Install
+
+You need Rex, Claude Code, and Go 1.26 or newer.
+
+```sh
+git clone <this repo> && cd rex-mission-control && sh install.sh
+```
+
+The installer puts `mission` in `~/.local/bin`, copies the Rex shortcut to `~/.local/share/rex-mission-control`, and adds one line to your Rex `init.lua`. If `init.lua` already exists it keeps a copy at `init.lua.mission-backup`. Then it reloads the Rex config. Nothing is sent anywhere except your own Rex servers.
+
+Then run `mission doctor`.
+
+## Use
+
+| Command | What it does |
+| --- | --- |
+| `mission` | Print every session: host, state, age, project, topic. |
+| `mission --json` | The same as JSON, plus hosts that didn't answer. |
+| `mission watch` | A live list. Arrow keys or j/k and Enter, the keys 1 to 9, or a click jump to a session. `r` refreshes, `q` quits. |
+| `mission go NAME` | Jump to a session. NAME is part of its topic or project, or its id. If it matches more than one, mission lists them and does nothing. |
+| `mission show NAME` | Print the end of a session's screen. |
+| `mission dock` | Open the live list above the top-right pane of every tab that has none. |
+| `mission undock` | Close those lists. |
+| `mission doctor` | Check Rex, each host, the Rex app, Remote Control, and say what to fix. |
+
+Cmd+Shift+M opens the picker anywhere in Rex. It's also in the command palette as "Mission: Pick Session". To use another key, put `MISSION_KEY = "cmd+shift+j"` in `init.lua` above the rex-mission-control line, or `false` for no key.
+
+| Mark | State | Meaning |
+| --- | --- | --- |
+| ▲ | needs you | Waiting for a permission, an answer, or a login. |
+| ✔ | done | Finished a turn you haven't looked at yet. |
+| ● | working | Running. |
+| ○ | idle | At rest. |
+| ✖ | error | Stopped with an error. |
+
+### Alerts
+
+Put an executable file at `~/.config/rex-mission-control/alert`. `mission watch` runs it once each time a session becomes done or needs you, with the host, the state, and the topic as arguments. For example, a sound:
+
+```sh
+#!/bin/sh
+afplay /System/Library/Sounds/Glass.aiff
+```
+
+### Remote Control
+
+Jumping uses Rex client actions, which need Remote Control turned on in the Rex app (Settings > Remote Control). It is off by default. mission never turns it on; `mission doctor` tells you when it's off.
+
+## How it works
+
+- **Sessions.** For each server, mission lists Rex sessions and their terminal panes, then reads each pane's Program Status records. A pane is a Claude Code session when its root record comes from `claude-code`. Claude Code reports these itself.
+- **States.** The record's state maps to the list (blocked becomes "needs you"). A `working` or `blocked` record from a pane where Claude is no longer the foreground process is stale and hidden; `done` and `error` stay until cleared, as the protocol says.
+- **Topic and project.** The topic is the pane title, which Claude Code sets. The project is the git repository of the pane's folder (on remote hosts, the folder name).
+- **Live updates.** `mission watch` follows `rex events` for every session on every host and re-reads only the host that changed. It ignores client connect events, which every `rex` call makes. It re-reads everything every 30 seconds as a safety net. A host that drops shows as offline and reconnects with backoff.
+- **Jumping.** The Rex app is a separate client on each server it's connected to. mission asks the app's client on the session's own server to show the session, then focuses the pane.
+
+## Remove
+
+```sh
+sh ~/.local/share/rex-mission-control/uninstall.sh
+```
+
+This puts `init.lua` back exactly as it was.
+
+## Develop
+
+```sh
+go test ./...
+sh scripts/install_test.sh
+```
+
+Tested with Rex 1.0.1-preview.1 and Claude Code 2.x on macOS.
+
+## License
+
+MIT. Not affiliated with Anthropic or Superlogical.

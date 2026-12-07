@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/dock"
+	"rex-mission-control/internal/doctor"
 	"rex-mission-control/internal/jump"
 	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/match"
@@ -62,6 +65,22 @@ func main() {
 		})
 		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		exitOn(err)
+	case "dock", "undock":
+		sid := mySession(ctx, r)
+		var n int
+		var err error
+		if cmd == "dock" {
+			bin, _ := os.Executable()
+			n, err = dock.Dock(ctx, r, sid, bin)
+		} else {
+			n, err = dock.Undock(ctx, r, sid)
+		}
+		exitOn(err)
+		fmt.Printf("%sed %d tab(s)\n", cmd, n)
+	case "doctor":
+		if !doctor.Print(os.Stdout, doctor.Run(ctx, r, "rex")) {
+			os.Exit(1)
+		}
 	case "go", "show":
 		s := find(ctx, r, flag.Arg(1))
 		if cmd == "go" {
@@ -86,6 +105,20 @@ func find(ctx context.Context, r rexcli.Runner, name string) model.Session {
 	s, err := match.Find(collect.Flatten(collect.CollectAll(ctx, r, *timeout)), name)
 	exitOn(err)
 	return s
+}
+
+// mySession is the Rex session this command runs in.
+func mySession(ctx context.Context, r rexcli.Runner) string {
+	if os.Getenv("REX_BLOCK") == "" {
+		exitOn(fmt.Errorf("run this inside a Rex pane"))
+	}
+	out, err := r.Run(ctx, "whoami", "--json")
+	exitOn(err)
+	var v struct {
+		SessionID string `json:"session_id"`
+	}
+	exitOn(json.Unmarshal(out, &v))
+	return v.SessionID
 }
 
 func exitOn(err error) {

@@ -78,5 +78,5 @@ func (f *FakeRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 // (focus, client actions), so tests need not list an empty response for it.
 func isAction(args []string) bool {
 	s := " " + strings.Join(args, " ") + " "
-	return strings.Contains(s, " block focus ") || strings.Contains(s, " do ")
+	return strings.Contains(s, " block focus ") || strings.Contains(s, " block close ") || strings.Contains(s, " do ")
 }
