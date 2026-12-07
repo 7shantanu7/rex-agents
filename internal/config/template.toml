@@ -1,0 +1,40 @@
+# rex-mission-control settings
+#
+# Every value below is the default. Change what you want and delete the rest
+# if you like: a missing setting keeps its default. Then press r in the list,
+# or run `mission undock && mission dock` for the [dock] settings.
+# `mission config` shows the settings in use and where this file is.
+#
+# The Cmd+Shift+M picker key is set in your Rex init.lua instead:
+#   MISSION_KEY = "cmd+shift+j"   (or false for no key), above the
+#   rex-mission-control line.
+
+[list]
+title = "agents"        # the name at the top of the list; "" for none
+blink = true            # blink the ▲ of sessions that need you
+blink_ms = 600          # how long each blink phase lasts, 200 or more
+show_age = true         # how long each session has been in its state
+show_project = true     # the project under each topic
+show_idle = true        # list sessions that are at rest
+compact = false         # one line per session, no gaps between them
+esc_quits = false       # Esc closes the docked list (q and Ctrl+C always do)
+refresh_seconds = 30    # re-read everything this often, 5 or more
+
+[dock]
+width = 0.2             # share of the window the docked list takes
+max_share = 0.5         # but never more than this share of the pane it splits
+
+[hosts]
+include_remote = true   # list sessions on the hosts in `rex hosts`
+skip = []               # host labels to leave out, like ["Oracle_Server"]
+
+[colors]
+# 256-color numbers (0 to 255) or hex like "#ffaf00".
+needs_you = "214"
+done = "114"
+working = "75"
+idle = "244"
+error = "203"
+accent = "141"          # the title and the selection bar
+dim = "240"             # the project, the age, and the rule
+text = "245"            # the topic

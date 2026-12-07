@@ -1,0 +1,251 @@
+{
+  "revision": 537,
+  "session_id": "session:01a24db4-f12f-7334-bc88-f1a958cfd62f",
+  "label": "terminal-poem",
+  "active_window_id": "window:01a24db4-f15a-70bb-bef1-d6d4ae54a42a",
+  "windows": [
+    {
+      "window_id": "window:01a24db4-f15a-70bb-bef1-d6d4ae54a42a",
+      "label": "Window ae54a42a",
+      "focused_block_id": "block:01a24db4-f12f-76b2-ba65-34defaa5b501",
+      "layers": [
+        {
+          "layer_id": "layer:01a24db4-f15a-70c7-98e5-b7c0e628f66c",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "block_id": "block:01a24db4-f12f-76b2-ba65-34defaa5b501"
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a24db4-f12f-76b2-ba65-34defaa5b501",
+              "label": "shell",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+              "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "window_id": "window:01a24dfd-2bdf-7246-b777-ff60bb4fb15c",
+      "label": "mission-build",
+      "focused_block_id": "block:01a24dfd-2bd2-7ca2-9efa-fb5f01b8f8b5",
+      "layers": [
+        {
+          "layer_id": "layer:01a24dfd-2bdf-724d-b2fc-a37a8f36702c",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "split": {
+              "split_id": "split:01a24dfd-2c2f-7298-8cdc-76936a93d60c",
+              "direction": "horizontal",
+              "ratio": 0.5,
+              "before": {
+                "rect": [
+                  0,
+                  0,
+                  0.5,
+                  1
+                ],
+                "split": {
+                  "split_id": "split:01a24dfd-3948-714c-b521-653626206940",
+                  "direction": "vertical",
+                  "ratio": 0.65,
+                  "before": {
+                    "rect": [
+                      0,
+                      0,
+                      0.5,
+                      0.65
+                    ],
+                    "block_id": "block:01a24dfd-2bd2-7ca2-9efa-fb5f01b8f8b5"
+                  },
+                  "after": {
+                    "rect": [
+                      0,
+                      0.65,
+                      0.5,
+                      0.35
+                    ],
+                    "block_id": "block:01a24dfd-393b-7027-9b5c-95d0f6d356f7"
+                  }
+                }
+              },
+              "after": {
+                "rect": [
+                  0.5,
+                  0,
+                  0.5,
+                  1
+                ],
+                "split": {
+                  "split_id": "split:01a24e13-94bc-7dda-9dc3-37a708a3bc9c",
+                  "direction": "vertical",
+                  "ratio": 0.5,
+                  "before": {
+                    "rect": [
+                      0.5,
+                      0,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a24dfd-2c23-7d79-b2e1-ed6911259830"
+                  },
+                  "after": {
+                    "rect": [
+                      0.5,
+                      0.5,
+                      0.5,
+                      0.5
+                    ],
+                    "block_id": "block:01a24e13-94af-7a12-a6fd-6f17915b5639"
+                  }
+                }
+              }
+            }
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a24dfd-2bd2-7ca2-9efa-fb5f01b8f8b5",
+              "label": "tests",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+              "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+            },
+            {
+              "block_id": "block:01a24dfd-393b-7027-9b5c-95d0f6d356f7",
+              "label": "run",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+              "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+            },
+            {
+              "block_id": "block:01a24dfd-2c23-7d79-b2e1-ed6911259830",
+              "label": "plan",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+              "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+            },
+            {
+              "block_id": "block:01a24e13-94af-7a12-a6fd-6f17915b5639",
+              "label": "commits",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "6254eedb-d47f-46fb-b7cc-908b872614df",
+              "owner": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "client_id": "client:01a24db7-2a18-7372-8bb9-1c7ee884af4f",
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 501",
+        "uid": 501,
+        "gid": 20,
+        "pid": 28292
+      },
+      "info": {
+        "kind": "app",
+        "platform": "macos",
+        "name": "Rex",
+        "version": "1.0.1-preview.1",
+        "label": "Shantanu’s MacBook Pro"
+      },
+      "connected_at": "2026-12-06T15:36:19.225071-08:00",
+      "connection_state": "connected"
+    },
+    {
+      "client_id": "client:01a24e1e-f7e9-7b94-aa51-467504e06a33",
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 501",
+        "uid": 501,
+        "gid": 20,
+        "pid": 62113
+      },
+      "info": {
+        "kind": "cli",
+        "platform": "macos",
+        "name": "rex",
+        "version": "1.0.2-preview.1"
+      },
+      "connected_at": "2026-12-06T17:29:42.122178-08:00",
+      "connection_state": "lost",
+      "connection_lost_at": "2026-12-06T17:32:50.889446-08:00"
+    },
+    {
+      "client_id": "client:01a24e1e-f7fa-7a25-bb11-61b8337f4280",
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 501",
+        "uid": 501,
+        "gid": 20,
+        "pid": 62118
+      },
+      "info": {
+        "kind": "cli",
+        "platform": "macos",
+        "name": "rex",
+        "version": "1.0.2-preview.1"
+      },
+      "connected_at": "2026-12-06T17:29:42.139057-08:00",
+      "connection_state": "lost",
+      "connection_lost_at": "2026-12-06T17:32:50.85204-08:00"
+    },
+    {
+      "client_id": "client:01a24e21-dd79-7a16-979c-8962be3c05f3",
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 501",
+        "uid": 501,
+        "gid": 20,
+        "pid": 62821
+      },
+      "info": {
+        "kind": "cli",
+        "platform": "macos",
+        "name": "rex",
+        "version": "1.0.2-preview.1"
+      },
+      "connected_at": "2026-12-06T17:32:51.962283-08:00",
+      "connection_state": "connected"
+    }
+  ]
+}
