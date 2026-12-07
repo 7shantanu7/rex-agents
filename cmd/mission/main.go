@@ -41,15 +41,23 @@ var (
 	timeout = flag.Duration("timeout", 5*time.Second, "time limit per host")
 	client  = flag.String("client", "", "Rex app client id to jump with")
 	pick    = flag.Bool("pick", false, "with watch: exit after one jump")
+	session = flag.String("session", "", "with dock/undock: the Rex session (default: the one this runs in)")
 )
 
 func main() {
 	flag.Usage = func() { fmt.Fprint(os.Stderr, usage); flag.PrintDefaults() }
-	flag.Parse()
+	args, err := parseArgs(flag.CommandLine, os.Args[1:])
+	exitOn(err)
+	arg := func(i int) string {
+		if i < len(args) {
+			return args[i]
+		}
+		return ""
+	}
 	r := rexcli.ExecRunner{}
 	ctx := context.Background()
 
-	switch cmd := flag.Arg(0); cmd {
+	switch cmd := arg(0); cmd {
 	case "":
 		res := collect.CollectAll(ctx, r, *timeout)
 		if *jsonOut {
@@ -66,7 +74,10 @@ func main() {
 		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		exitOn(err)
 	case "dock", "undock":
-		sid := mySession(ctx, r)
+		sid := *session
+		if sid == "" {
+			sid = mySession(ctx, r)
+		}
 		var n int
 		var err error
 		if cmd == "dock" {
@@ -82,7 +93,7 @@ func main() {
 			os.Exit(1)
 		}
 	case "go", "show":
-		s := find(ctx, r, flag.Arg(1))
+		s := find(ctx, r, arg(1))
 		if cmd == "go" {
 			exitOn(jump.Go(ctx, r, s, *client))
 			return

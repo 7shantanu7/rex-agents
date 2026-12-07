@@ -37,7 +37,7 @@ rex.action{
   title = "Mission: Open List in Every Tab",
   category = "Mission",
   run = function(ctx)
-    local r = rex.exec({ bin, "dock" })
+    local r = rex.exec({ bin, "dock", "--session", ctx.session_id })
     if r and r.exit_code ~= 0 then error(r.stderr, 0) end
   end,
 }
