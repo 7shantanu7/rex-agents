@@ -112,7 +112,7 @@ mission is built to stay out of the way. Measured on a Mac with four docked list
 | Every other list, and the picker | about 5 MB | none |
 | Total for four lists and two hosts | about 60 MB | 6 |
 
-At rest a list wakes every 30 seconds to update ages. A remote host costs one SSH connection, whatever the number of lists or panes.
+CPU: about 0.25% of one core per list, and almost none for the feeds, measured while sessions were working. A list redraws at most 20 times a second, and at rest only every 30 seconds to update ages. A remote host costs one SSH connection, whatever the number of lists or panes.
 
 ## Remove
 

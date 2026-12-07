@@ -138,7 +138,8 @@ func main() {
 			},
 			Settings: settings, SettingsPath: config.Path(),
 		})
-		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		// At most 20 redraws a second: the default 60 wakes the list for nothing.
+		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithFPS(20)).Run()
 		app.Shutdown() // stop the rex events processes before exiting
 		exitOn(err)
 	case "dock", "undock":
