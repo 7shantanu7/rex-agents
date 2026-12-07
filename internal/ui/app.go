@@ -152,7 +152,9 @@ func (a *App) startBlink() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
-		a.width, a.height = m.Width, m.Height
+		// Draw one column short of the pane: after a line that fills the last
+		// column, the renderer's clear-to-end-of-line erases its final cell.
+		a.width, a.height = max(m.Width-1, 1), m.Height
 	case resultMsg:
 		if r := collect.HostResult(m); a.cfg.OwnPane != "" && r.Host == "" && r.Err == nil {
 			// Closing a pane in the Rex app leaves its program running, so exit

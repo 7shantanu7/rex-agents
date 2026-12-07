@@ -9,11 +9,18 @@ config="${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
 line='dofile(os.getenv("HOME") .. "/.local/share/rex-mission-control/mission.lua") -- rex-mission-control'
 
 mkdir -p "$share" "$bindir" "$(dirname "$config")"
+# Write a new file and move it into place: copying over a binary that is
+# running (a docked list) keeps macOS's cached code signature, and the new
+# binary is then killed at launch.
+tmpbin="$bindir/.mission.$$"
+trap 'rm -f "$tmpbin"' EXIT
 if [ -n "${MISSION_BINARY:-}" ]; then
-  cp "$MISSION_BINARY" "$bindir/mission"
+  cp "$MISSION_BINARY" "$tmpbin"
 else
-  (cd "$src" && go build -o "$bindir/mission" ./cmd/mission)
+  (cd "$src" && go build -o "$tmpbin" ./cmd/mission)
 fi
+chmod 755 "$tmpbin"
+mv -f "$tmpbin" "$bindir/mission"
 cp "$src/rex/mission.lua" "$src/uninstall.sh" "$share/"
 
 if [ -f "$config" ] && grep -qxF "$line" "$config"; then

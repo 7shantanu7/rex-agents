@@ -64,4 +64,18 @@ printf -- '-- old: rex-mission-control was here\n' > "$REX_CONFIG"
 sh "$here/install.sh" >/dev/null
 grep -q '^dofile(.*-- rex-mission-control$' "$REX_CONFIG" || { echo "FAIL: commented mention skipped install"; exit 1; }
 sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
+# Reinstalling over a binary that has run must leave one macOS will run:
+# copying over the same file keeps a stale code signature and the new
+# binary is killed at launch.
+sh "$here/install.sh" >/dev/null
+"$HOME/.local/bin/mission" version >/dev/null || { echo "FAIL: first install doesn't run"; exit 1; }
+(cd "$here" && go build -ldflags "-X main.version=second" -o "$tmp/mission2" ./cmd/mission)
+printf '#!/bin/sh\nsleep 5\n' > "$tmp/slowrex"; chmod +x "$tmp/slowrex"
+REX_BIN="$tmp/slowrex" "$HOME/.local/bin/mission" doctor >/dev/null 2>&1 & running=$!  # a copy still running, like a docked list
+sleep 1
+MISSION_BINARY="$tmp/mission2" sh "$here/install.sh" >/dev/null
+got="$("$HOME/.local/bin/mission" version 2>/dev/null)"
+kill "$running" 2>/dev/null || true; wait "$running" 2>/dev/null || true
+[ "$got" = "mission second" ] || { echo "FAIL: new binary killed or not installed after reinstall"; exit 1; }
+sh "$HOME/.local/share/rex-mission-control/uninstall.sh" >/dev/null
 echo PASS

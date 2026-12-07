@@ -599,3 +599,19 @@ func TestListWaitsToSeeItsPaneBeforeExiting(t *testing.T) {
 		t.Fatal("kept running after its pane closed")
 	}
 }
+
+// No line may fill the pane's last column: the renderer's clear-to-end-of-line
+// after a full last line erases its final cell ("now" showed as "no").
+func TestViewLeavesLastColumnFree(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.Update(tea.WindowSizeMsg{Width: 27, Height: 20})
+	a.Update(host("", nil,
+		model.Session{BlockID: "a", State: model.Working, Topic: "Rex recommended settings", Project: "p", Since: time.Now()},
+		model.Session{BlockID: "b", State: model.Done, Topic: "Terraform plan command", Project: "q", Since: time.Now().Add(-2 * time.Hour)}))
+	a.key("c")
+	for _, l := range strings.Split(a.View(), "\n") {
+		if w := lipgloss.Width(l); w >= 27 {
+			t.Fatalf("line fills the last column (%d): %q", w, ansi.Strip(l))
+		}
+	}
+}
