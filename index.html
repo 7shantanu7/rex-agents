@@ -717,6 +717,7 @@
       </a>
       <nav class="header-nav" aria-label="Primary">
         <a href="#dock">States</a>
+        <a href="#servers">Servers</a>
         <a href="#commands">Commands</a>
         <a href="#install">Install</a>
         <a href="https://github.com/7shantanu7/rex-agents" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -790,6 +791,84 @@
       <div class="dock-shot-panel">
         <img src="media/list-needs-you.png" alt="Screenshot of the rex-agents list column showing one session asking a question, two done, and three working" class="dock-shot-img" width="310" height="398" />
         <p class="dock-shot-caption">One session asking a question (▲), two done, three working.</p>
+      </div>
+    </section>
+
+    <section class="split-section" id="servers">
+      <div class="prose-col">
+        <p class="eyebrow">across servers</p>
+        <h2 class="section-heading"><span class="dim">Every server,</span> one list</h2>
+        <p class="section-desc">Sessions on your Mac and on every host in <code>rex hosts</code> show up together. Remote sessions carry their host, like <code>@Oracle_Server</code>.</p>
+        <p class="section-desc">One SSH connection per host covers every session on it. If a host drops, it shows as offline and reconnects on its own.</p>
+      </div>
+
+      <div class="command-panel">
+        <div class="command-list">
+          <div class="command-row">
+            <span class="cmd-name">enter / click</span>
+            <span class="cmd-effect">opens the session on its own server and focuses its pane</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">p</span>
+            <span class="cmd-effect">peeks at a remote session's screen</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission show NAME</span>
+            <span class="cmd-effect">prints any session's screen, on any host</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission go NAME</span>
+            <span class="cmd-effect">finds a session on any host</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission next</span>
+            <span class="cmd-effect">the next waiting session, whichever server it is on</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">hosts.skip</span>
+            <span class="cmd-effect">leaves a host out of the list</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission doctor</span>
+            <span class="cmd-effect">checks every host and the Rex app</span>
+          </div>
+        </div>
+        <div class="command-keys">one SSH connection per host · offline hosts reconnect on their own</div>
+      </div>
+    </section>
+
+    <section class="split-section" id="panes">
+      <div class="prose-col">
+        <p class="eyebrow">panes</p>
+        <h2 class="section-heading"><span class="dim">Lists that manage</span> themselves</h2>
+        <p class="section-desc"><code>mission dock</code> splits a narrow list column beside the top-right pane of every tab that has none. <code>mission undock</code> closes them all.</p>
+        <p class="section-desc">Close a list with Cmd+W and it exits instead of running on unseen. Every open list shares one feed, so each extra tab adds only about 5 MB.</p>
+      </div>
+
+      <div class="command-panel">
+        <div class="command-list">
+          <div class="command-row">
+            <span class="cmd-name">mission dock</span>
+            <span class="cmd-effect">adds the list to every tab that has none</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission dock --toggle</span>
+            <span class="cmd-effect">closes the lists if any tab has one, else opens them</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission undock</span>
+            <span class="cmd-effect">closes the list in every tab</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">Cmd+Shift+M</span>
+            <span class="cmd-effect">opens a picker beside the current pane; it closes after you jump</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">dock.width</span>
+            <span class="cmd-effect">the column's share of the window, in settings</span>
+          </div>
+        </div>
+        <div class="command-keys">one shared feed · lists exit when their pane closes</div>
       </div>
     </section>
 
