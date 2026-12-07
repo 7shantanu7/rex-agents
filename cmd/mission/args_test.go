@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -29,5 +30,18 @@ func TestParseArgsDoubleDashStops(t *testing.T) {
 	rest, err := parseArgs(fs, []string{"go", "--", "--json"})
 	if err != nil || !reflect.DeepEqual(rest, []string{"go", "--json"}) {
 		t.Fatalf("rest %q err %v", rest, err)
+	}
+}
+
+func TestVersionString(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "v1.2.3"
+	if v := versionString(); v != "mission v1.2.3" {
+		t.Fatalf("got %q", v)
+	}
+	version = ""
+	if v := versionString(); !strings.HasPrefix(v, "mission ") || len(v) <= len("mission ") {
+		t.Fatalf("got %q", v)
 	}
 }

@@ -45,6 +45,7 @@ Then run `mission doctor`.
 | `mission doctor` | Check Rex, each host, the Rex app, Remote Control, and say what to fix. |
 | `mission config` | Show the settings in use and where the file is. |
 | `mission config init` | Write a settings file with every option and its default, to edit. |
+| `mission version` | Print the version. |
 
 Cmd+Shift+M opens the picker anywhere in Rex, as a narrow column beside the current pane. The command palette also includes "Mission: Pick Session", "Mission: Jump to Next Waiting Session", "Mission: Open List in Every Tab", "Mission: Close List in Every Tab", and "Mission: Toggle List in Every Tab". To change keys, put `MISSION_KEY = "cmd+shift+j"` (or `false` for no key) or `MISSION_NEXT_KEY = "cmd+shift+n"` in `init.lua` above the rex-mission-control line.
 
@@ -81,7 +82,7 @@ A setting mission can't use (a typo, a value out of range) is named in the error
 
 ### Alerts
 
-Put an executable file at `~/.config/rex-mission-control/alert` (or under `$XDG_CONFIG_HOME`). `mission watch` runs it once each time a session becomes done or needs you—even when docked in several tabs—with the host, the state, and the topic as arguments, plus environment variables `MISSION_HOST`, `MISSION_STATE`, `MISSION_TOPIC`, `MISSION_PROJECT`, `MISSION_DIR`, `MISSION_BLOCK_ID`, `MISSION_SESSION_ID`, `MISSION_KIND`, and `MISSION_MSG`. For example, a sound (or click-to-jump notification via `terminal-notifier -execute "mission go $MISSION_BLOCK_ID"`):
+Put an executable file at `~/.config/rex-mission-control/alert` (or under `$XDG_CONFIG_HOME`). `mission watch` runs it once each time a session becomes done or needs you, even with lists in several tabs, with the host, the state, and the topic as arguments, plus environment variables `MISSION_HOST`, `MISSION_STATE`, `MISSION_TOPIC`, `MISSION_PROJECT`, `MISSION_DIR`, `MISSION_BLOCK_ID`, `MISSION_SESSION_ID`, `MISSION_KIND`, and `MISSION_MSG`. For example, a sound (or click-to-jump notification via `terminal-notifier -execute "mission go $MISSION_BLOCK_ID"`):
 
 ```sh
 #!/bin/sh
@@ -97,8 +98,21 @@ Jumping uses Rex client actions, which need Remote Control turned on in the Rex 
 - **Sessions.** For each server, mission runs one small Lua script (`rex [-S HOST] do -e`) that lists the Rex sessions and their terminal panes and reads each pane's Program Status records. A remote host costs one SSH connection per refresh, however many panes it has. A pane is a Claude Code session when its root record comes from `claude-code`. Claude Code reports these itself.
 - **States.** The record's state maps to the list (blocked becomes "needs you"). A `working` or `blocked` record from a pane where Claude is no longer the foreground process is stale and hidden; `done` and `error` stay until cleared, as the protocol says.
 - **Topic and project.** The topic is the pane title, which Claude Code sets. The project is the git repository of the pane's folder (on remote hosts, the folder name).
-- **Live updates.** `mission watch` runs a small Lua feed (`rex [-S HOST] do -e … --all`) on each server—one persistent stream per host—that debounces Rex events, prints a snapshot line only when something changed, and re-reads on a timer (`list.refresh_seconds`, default 30s) as a safety net. A host that drops shows as offline and reconnects with backoff. Open lists share one set of feeds over a local Unix socket: the first list leads and runs the feeds (and alerts), later lists follow, and a follower takes over if the leader closes.
+- **Live updates.** `mission watch` runs a small Lua feed (`rex [-S HOST] do -e … --all`) on each server, one persistent stream per host, that debounces Rex events, prints a snapshot line only when something changed, and re-reads on a timer (`list.refresh_seconds`, default 30s) as a safety net. A host that drops shows as offline and reconnects with backoff. Open lists share one set of feeds over a local Unix socket: the first list leads and runs the feeds (and alerts), later lists follow, and a follower takes over if the leader closes.
+- **Closed panes.** Closing a pane in the Rex app (Cmd+W) leaves its program running, so Rex can undo the close. A list notices that its pane is gone and exits.
 - **Jumping.** The Rex app is a separate client on each server it's connected to. mission asks the app's client on the session's own server to show the session, then focuses the pane. If "focus follows mouse" is on in Rex, the pane under the pointer takes focus back when the tab changes.
+
+## Resources
+
+mission is built to stay out of the way. Measured on a Mac with four docked lists, one remote host, and six Claude sessions:
+
+| | Memory | Processes |
+| --- | --- | --- |
+| Leading list | about 6 MB | its own, plus one `rex` per host (about 19 MB each) |
+| Every other list, and the picker | about 5 MB | none |
+| Total for four lists and two hosts | about 60 MB | 6 |
+
+At rest a list wakes every 30 seconds to update ages. A remote host costs one SSH connection, whatever the number of lists or panes.
 
 ## Remove
 
@@ -111,11 +125,14 @@ This puts `init.lua` back exactly as it was.
 ## Develop
 
 ```sh
-go test ./...
-sh scripts/install_test.sh
+make check     # gofmt, go vet, tests with the race detector, install round trip
+make install   # build and install into ~/.local/bin
+make release   # macOS binaries for Apple silicon and Intel in dist/, with SHA256SUMS
 ```
 
-Tested with Rex 1.0.1-preview.1 and Claude Code 2.x on macOS.
+`mission version` prints the release version, or the commit a dev build came from. `AGENTS.md` describes the code for coding agents.
+
+Tested with Rex 1.0.2-preview.1 and Claude Code 2.1 on macOS.
 
 ## License
 

@@ -39,6 +39,13 @@ Usage:
   mission doctor             check the setup
   mission config             show the settings and where the file is
   mission config init        write a settings file to edit
+  mission version            print the version
+
+Keys in the live list:
+  ↑/↓ j/k, wheel   move            Enter, 1-9, click   jump
+  n                next waiting    /                   filter
+  p, Space         peek at screen  i / c / a           idle, compact, attention only
+  r                refresh and reload settings          q, Ctrl+C   quit
 
 Flags:
 `
@@ -48,6 +55,7 @@ var (
 	timeout = flag.Duration("timeout", 5*time.Second, "time limit per host")
 	client  = flag.String("client", "", "Rex app client id to jump with")
 	pick    = flag.Bool("pick", false, "with watch: exit after one jump")
+	showVer = flag.Bool("version", false, "print the version")
 	toggle  = flag.Bool("toggle", false, "with dock: close lists if any tab has one, else open them")
 	session = flag.String("session", "", "with dock/undock: the Rex session (default: the one this runs in)")
 )
@@ -70,7 +78,13 @@ func main() {
 	}
 	ui.ApplyColors(settings.Colors)
 
+	if *showVer {
+		fmt.Println(versionString())
+		return
+	}
 	switch cmd := arg(0); cmd {
+	case "version":
+		fmt.Println(versionString())
 	case "":
 		res := collect.CollectAll(ctx, r, *timeout, settings.KeepHost)
 		if *jsonOut {
