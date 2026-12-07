@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"rex-mission-control/internal/rexcli"
 )
@@ -62,5 +63,28 @@ func TestDoctorRexMissing(t *testing.T) {
 	cs := Run(context.Background(), base(), "definitely-not-a-binary-xyz")
 	if c := find(cs, "rex command"); c.OK {
 		t.Fatalf("got %+v", c)
+	}
+}
+
+// A slow host must not use up the time the later checks need.
+func TestDoctorSlowHostDoesNotFailAppCheck(t *testing.T) {
+	old := checkTimeout
+	checkTimeout = 100 * time.Millisecond
+	defer func() { checkTimeout = old }()
+	f := base()
+	f.Responses["hosts"] = []byte("LABEL  ENDPOINTS  SOURCE\nOracle_Server  ssh://u@h  stored\n")
+	f.Hook = func(ctx context.Context, args []string) error {
+		if args[0] == "-S" {
+			<-ctx.Done()
+		}
+		return ctx.Err() // like the real rex: an expired context fails the call
+	}
+	t.Setenv("REX_BLOCK", "block:X")
+	cs := Run(context.Background(), f, "rex")
+	if c := find(cs, "host Oracle_Server"); c.OK {
+		t.Fatalf("slow host passed: %+v", c)
+	}
+	if c := find(cs, "Rex app"); !c.OK {
+		t.Fatalf("app check failed after a slow host: %+v", c)
 	}
 }

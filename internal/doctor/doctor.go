@@ -22,6 +22,9 @@ type Check struct {
 	Fix  string
 }
 
+// checkTimeout limits each check on its own.
+var checkTimeout = 5 * time.Second
+
 const remoteControlFix = "Turn on Remote Control in the Rex app (Settings > Remote Control). mission never changes this setting itself; jumping to a session needs it."
 
 // Run performs every check. rexBin is the rex command to look for on PATH.
@@ -35,21 +38,31 @@ func Run(ctx context.Context, r rexcli.Runner, rexBin string) []Check {
 	}
 	add("rex command on PATH", true, "")
 
-	tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
+	// Each check gets its own time limit, so a slow host can't starve the rest.
+	var cancels []context.CancelFunc
+	defer func() {
+		for _, c := range cancels {
+			c()
+		}
+	}()
+	fresh := func() context.Context {
+		c, cancel := context.WithTimeout(ctx, checkTimeout)
+		cancels = append(cancels, cancel)
+		return c
+	}
 	local := rexcli.Client{R: r}
-	if _, err := local.Sessions(tctx); err != nil {
+	if _, err := local.Sessions(fresh()); err != nil {
 		add("local Rex server", false, fmt.Sprintf("Start Rex, then run `rex session ls`. Error: %v", err))
 		return cs
 	}
 	add("local Rex server", true, "")
 
-	hosts, err := rexcli.Hosts(tctx, r)
+	hosts, err := rexcli.Hosts(fresh(), r)
 	if err != nil {
 		add("rex hosts", false, fmt.Sprintf("`rex hosts` failed, so only this machine is listed. Error: %v", err))
 	}
 	for _, h := range hosts {
-		res := collect.CollectOne(ctx, r, h, 5*time.Second)
+		res := collect.CollectOne(ctx, r, h, checkTimeout)
 		if res.Err != nil {
 			add("host "+h, false, fmt.Sprintf("Can't reach %s through Rex: %v. Try `rex -S %s session ls`.", h, res.Err, h))
 		} else {
@@ -57,7 +70,7 @@ func Run(ctx context.Context, r rexcli.Runner, rexBin string) []Check {
 		}
 	}
 
-	clients, err := local.Clients(tctx)
+	clients, err := local.Clients(fresh())
 	var app *rexcli.ClientInfo
 	for i := range clients {
 		if clients[i].Kind == "app" {
@@ -69,11 +82,11 @@ func Run(ctx context.Context, r rexcli.Runner, rexBin string) []Check {
 		add("Rex app connected", false, "Open the Rex app on this Mac. Jumping to a session goes through it.")
 	} else {
 		add("Rex app connected", true, "")
-		cs = append(cs, remoteControl(tctx, r, app.ID))
+		cs = append(cs, remoteControl(fresh(), r, app.ID))
 	}
 
 	n := 0
-	for _, res := range collect.CollectAll(ctx, r, 5*time.Second) {
+	for _, res := range collect.CollectAll(ctx, r, checkTimeout) {
 		n += len(res.Sessions)
 	}
 	if n == 0 {
