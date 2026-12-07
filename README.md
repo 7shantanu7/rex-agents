@@ -68,11 +68,11 @@ Jumping uses Rex client actions, which need Remote Control turned on in the Rex 
 
 ## How it works
 
-- **Sessions.** For each server, mission lists Rex sessions and their terminal panes, then reads each pane's Program Status records. A pane is a Claude Code session when its root record comes from `claude-code`. Claude Code reports these itself.
+- **Sessions.** For each server, mission runs one small Lua script (`rex [-S HOST] do -e`) that lists the Rex sessions and their terminal panes and reads each pane's Program Status records. A remote host costs one SSH connection per refresh, however many panes it has. A pane is a Claude Code session when its root record comes from `claude-code`. Claude Code reports these itself.
 - **States.** The record's state maps to the list (blocked becomes "needs you"). A `working` or `blocked` record from a pane where Claude is no longer the foreground process is stale and hidden; `done` and `error` stay until cleared, as the protocol says.
 - **Topic and project.** The topic is the pane title, which Claude Code sets. The project is the git repository of the pane's folder (on remote hosts, the folder name).
-- **Live updates.** `mission watch` follows `rex events` for every session on every host and re-reads only the host that changed. It ignores client connect events, which every `rex` call makes. It re-reads everything every 30 seconds as a safety net. A host that drops shows as offline and reconnects with backoff.
-- **Jumping.** The Rex app is a separate client on each server it's connected to. mission asks the app's client on the session's own server to show the session, then focuses the pane.
+- **Live updates.** `mission watch` follows `rex events --all` on each server, one stream per host, and re-reads only the host that changed. It ignores client connect events, which every `rex` call makes. It re-reads everything every 30 seconds as a safety net. A host that drops shows as offline and reconnects with backoff.
+- **Jumping.** The Rex app is a separate client on each server it's connected to. mission asks the app's client on the session's own server to show the session, then focuses the pane. If "focus follows mouse" is on in Rex, the pane under the pointer takes focus back when the tab changes.
 
 ## Remove
 
