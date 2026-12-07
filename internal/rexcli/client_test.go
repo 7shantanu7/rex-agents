@@ -151,3 +151,11 @@ func TestFakeRunnerUnknownCallErrors(t *testing.T) {
 		t.Fatal("want error for unrecorded call")
 	}
 }
+
+func TestForeground(t *testing.T) {
+	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " process": fixture(t, "process.json")}}
+	got, err := local(f).Foreground(context.Background(), blk)
+	if err != nil || got != "claude.exe" {
+		t.Fatalf("got %q %v", got, err)
+	}
+}

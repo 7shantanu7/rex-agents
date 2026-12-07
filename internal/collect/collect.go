@@ -68,11 +68,12 @@ func collectBlock(ctx context.Context, c rexcli.Client, sessionID string, b rexc
 	if err != nil || len(recs) == 0 {
 		return nil
 	}
-	title, owner, _ := c.Title(ctx, b.ID)
-	state, kind, msg, since, ok := model.FromRecords(recs, owner)
+	fg, _ := c.Foreground(ctx, b.ID)
+	state, kind, msg, since, ok := model.FromRecords(recs, fg)
 	if !ok {
 		return nil
 	}
+	title, _, _ := c.Title(ctx, b.ID)
 	dir, _ := c.Pwd(ctx, b.ID)
 	return &model.Session{
 		Host: c.Host, SessionID: sessionID, WindowID: b.WindowID, BlockID: b.ID,
