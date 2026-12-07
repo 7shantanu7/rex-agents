@@ -31,11 +31,41 @@ func TestFromRecordsIgnoresOtherApps(t *testing.T) {
 	}
 }
 
-func TestFromRecordsIgnoresChildRecords(t *testing.T) {
+func TestFromRecordsChildAloneIsNotASession(t *testing.T) {
 	child := rec("blocked", "question", "claude-code")
 	child.ID = "worker/1"
 	if _, _, _, _, ok := FromRecords([]rexcli.StatusRecord{child}, "claude.exe"); ok {
-		t.Fatal("child record used as the session state")
+		t.Fatal("child record without a root counted as a session")
+	}
+}
+
+// A subagent waiting on a permission while the main session works must show
+// as "needs you": that is the point of the tool.
+func TestFromRecordsBlockedChildWinsOverWorkingRoot(t *testing.T) {
+	child := rec("blocked", "permission", "claude-code")
+	child.ID = "agent/1"
+	child.Msg = "subagent wants to run rm"
+	st, kind, msg, _, ok := FromRecords([]rexcli.StatusRecord{rec("working", "", "claude-code"), child}, "claude.exe")
+	if !ok || st != Blocked || kind != "permission" || msg != "subagent wants to run rm" {
+		t.Fatalf("got %v %q %q %v", st, kind, msg, ok)
+	}
+}
+
+func TestFromRecordsErrorChildWinsOverIdleRoot(t *testing.T) {
+	child := rec("error", "", "claude-code")
+	child.ID = "agent/2"
+	st, _, _, _, ok := FromRecords([]rexcli.StatusRecord{rec("idle", "", "claude-code"), child}, "claude.exe")
+	if !ok || st != Error {
+		t.Fatalf("got %v %v", st, ok)
+	}
+}
+
+func TestFromRecordsWorkingChildDoesNotOverrideDoneRoot(t *testing.T) {
+	child := rec("working", "", "claude-code")
+	child.ID = "agent/3"
+	st, _, _, _, _ := FromRecords([]rexcli.StatusRecord{rec("done", "", "claude-code"), child}, "claude.exe")
+	if st != Done {
+		t.Fatalf("got %v", st)
 	}
 }
 
