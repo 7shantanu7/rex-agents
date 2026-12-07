@@ -1,22 +1,10 @@
-# rex-mission-control
+# rex-agents
 
-Every Claude Code session you run in [Rex](https://rex.superlogical.com), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
+Every Claude Code session you run in [Rex](https://www.superlogical.com/rex), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
 
-```
- agents          ▲1 ✔2 ●1
-─────────────────────────
-▌ ▲ Fix the login redi… 2m
-▌   api
+**Website and demo video:** https://7shantanu7.github.io/rex-agents/
 
-  ✔ Add dark mode       9m
-    web @Oracle_Server
-
-  ✔ Tailor resume for… 14m
-    resume
-
-  ● Bump Terraform pro… 1m
-    infra
-```
+[![mission docked in Rex: four Claude Code sessions and the live agents list](https://7shantanu7.github.io/rex-agents/media/poster.png)](https://7shantanu7.github.io/rex-agents/)
 
 ## Install
 
