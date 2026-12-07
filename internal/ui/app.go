@@ -152,9 +152,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.key(m.String())
 	case tea.MouseMsg:
 		if m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft {
-			if row := m.Y - 1; row >= 0 && row < len(a.sessions) {
-				a.moveTo(row)
-				return a, a.jumpTo(row)
+			if i := a.sessionAt(m.Y); i >= 0 {
+				a.moveTo(i)
+				return a, a.jumpTo(i)
 			}
 		}
 	}
@@ -261,19 +261,38 @@ func (a *App) rebuild() {
 	a.moveTo(a.cursor) // the selected session is gone: stay on the same row
 }
 
+// headerRows is how many lines sit above the list: the title and the rule.
+const headerRows = 2
+
+// sessionAt maps a screen row to the index of the session drawn there, or -1.
+func (a *App) sessionAt(y int) int {
+	_, idx := RenderLines(a.sessions, a.offline, a.width, a.cursor)
+	row := y - headerRows
+	if row < 0 || row >= len(idx) || idx[row] == "" {
+		return -1
+	}
+	for i, s := range a.sessions {
+		if Key(s) == idx[row] {
+			return i
+		}
+	}
+	return -1
+}
+
 func (a *App) View() string {
+	head := []string{Header(a.sessions, a.width), Rule(a.width)}
 	if !a.loaded {
-		return Header(nil, a.width) + "\n" + dim.Render(runewidthTruncate("  Loading…", a.width))
+		return strings.Join(append(head, dim.Render(runewidthTruncate("  Loading…", a.width))), "\n")
 	}
 	lines, _ := RenderLines(a.sessions, a.offline, a.width, a.cursor)
 	if a.status != "" {
-		lines = append(lines, dim.Render(runewidthTruncate(a.status, a.width)))
+		lines = append(lines, "", dim.Render(runewidthTruncate("  "+a.status, a.width)))
 	}
 	// Keep the header and the top rows (needs you comes first); drop the rest.
-	if room := a.height - 1; a.height > 0 && len(lines) > room {
+	if room := a.height - headerRows; a.height > 0 && len(lines) > room {
 		lines = lines[:max(room, 0)]
 	}
-	return strings.Join(append([]string{Header(a.sessions, a.width)}, lines...), "\n")
+	return strings.Join(append(head, lines...), "\n")
 }
 
 func firstLine(s string) string {

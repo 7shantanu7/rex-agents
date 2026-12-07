@@ -4,22 +4,86 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"rex-mission-control/internal/model"
 )
 
-func TestListLineTruncatesWide(t *testing.T) {
-	ss := []model.Session{{State: model.Working, Project: "api", Topic: strings.Repeat("修", 40)}}
-	lines, _ := RenderLines(ss, nil, 30, -1)
-	if len(lines) != 1 {
-		t.Fatalf("lines %q", lines)
+func plain(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = ansi.Strip(l)
 	}
-	if w := lipgloss.Width(lines[0]); w > 30 {
-		t.Fatalf("width %d > 30: %q", w, lines[0])
+	return out
+}
+
+func fixedNow(t *testing.T) time.Time {
+	t.Helper()
+	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	old := now
+	now = func() time.Time { return at }
+	t.Cleanup(func() { now = old })
+	return at
+}
+
+// Each session is a two-line card: mark, project and age, then the topic.
+func TestCardShowsProjectAgeAndTopic(t *testing.T) {
+	at := fixedNow(t)
+	ss := []model.Session{{BlockID: "b1", State: model.Working, Project: "api", Topic: "Fix login", Since: at.Add(-5 * time.Minute)}}
+	lines, idx := RenderLines(ss, nil, 30, -1)
+	p := plain(lines)
+	if len(p) != 2 {
+		t.Fatalf("lines %q", p)
+	}
+	if !strings.Contains(p[0], "●") || !strings.Contains(p[0], "api") || !strings.HasSuffix(strings.TrimRight(p[0], " "), "5m") {
+		t.Fatalf("first line %q", p[0])
+	}
+	if !strings.Contains(p[1], "Fix login") || strings.Contains(p[1], "api") {
+		t.Fatalf("second line %q", p[1])
+	}
+	if idx[0] != "b1" || idx[1] != "b1" {
+		t.Fatalf("idx %v", idx)
 	}
 }
+
+func TestCardsSeparatedByBlankLine(t *testing.T) {
+	ss := []model.Session{
+		{BlockID: "a", State: model.Done, Project: "web", Topic: "one"},
+		{BlockID: "b", State: model.Done, Project: "web", Topic: "two"},
+	}
+	lines, idx := RenderLines(ss, nil, 30, -1)
+	if len(lines) != 5 || strings.TrimSpace(ansi.Strip(lines[2])) != "" || idx[2] != "" || idx[3] != "b" {
+		t.Fatalf("lines %q idx %v", plain(lines), idx)
+	}
+}
+
+func TestEveryLineFitsWidth(t *testing.T) {
+	ss := []model.Session{{State: model.Working, Project: strings.Repeat("p", 50), Topic: strings.Repeat("修", 40), Host: "Oracle_Server"}}
+	for _, w := range []int{12, 20, 30} {
+		lines, _ := RenderLines(ss, map[string]error{"Oracle_Server": errors.New("x")}, w, 0)
+		for _, l := range lines {
+			if lipgloss.Width(l) > w {
+				t.Fatalf("width %d > %d: %q", lipgloss.Width(l), w, ansi.Strip(l))
+			}
+		}
+	}
+}
+
+func TestSelectedCardHasBar(t *testing.T) {
+	ss := []model.Session{
+		{BlockID: "a", State: model.Done, Project: "web", Topic: "one"},
+		{BlockID: "b", State: model.Done, Project: "web", Topic: "two"},
+	}
+	p := plain(must(RenderLines(ss, nil, 30, 1)))
+	if strings.HasPrefix(p[0], "▌") || !strings.HasPrefix(p[3], "▌") || !strings.HasPrefix(p[4], "▌") {
+		t.Fatalf("lines %q", p)
+	}
+}
+
+func must(lines, _ []string) []string { return lines }
 
 func TestListGroupsInStateOrder(t *testing.T) {
 	ss := []model.Session{
@@ -28,12 +92,12 @@ func TestListGroupsInStateOrder(t *testing.T) {
 		{BlockID: "b", State: model.Blocked, Project: "web", Topic: "asks"},
 	}
 	lines, idx := RenderLines(ss, nil, 80, -1)
-	plain := strings.Join(lines, "\n")
-	bi, wi, ii := strings.Index(plain, "asks"), strings.Index(plain, "building"), strings.Index(plain, "resting")
+	all := strings.Join(plain(lines), "\n")
+	bi, wi, ii := strings.Index(all, "asks"), strings.Index(all, "building"), strings.Index(all, "resting")
 	if !(bi < wi && wi < ii) {
-		t.Fatalf("order wrong:\n%s", plain)
+		t.Fatalf("order wrong:\n%s", all)
 	}
-	if idx[0] != "b" || idx[2] != "i" {
+	if idx[0] != "b" || idx[6] != "i" {
 		t.Fatalf("row index %v", idx)
 	}
 }
@@ -43,22 +107,28 @@ func TestListShowsHostForRemoteOnly(t *testing.T) {
 		{State: model.Done, Project: "infra", Topic: "deploy", Host: "Oracle_Server"},
 		{State: model.Done, Project: "web", Topic: "login"},
 	}
-	lines, _ := RenderLines(ss, nil, 80, -1)
-	if !strings.Contains(lines[0]+lines[1], "@Oracle_Server") || strings.Contains(lines[0]+lines[1], "@local") {
-		t.Fatalf("lines %q", lines)
+	all := strings.Join(plain(must(RenderLines(ss, nil, 80, -1))), "\n")
+	if !strings.Contains(all, "@Oracle_Server") || strings.Contains(all, "@local") {
+		t.Fatalf("lines %q", all)
 	}
 }
 
-func TestListOfflineHostLine(t *testing.T) {
-	lines, idx := RenderLines(nil, map[string]error{"Oracle_Server": errors.New("timeout")}, 80, -1)
-	if len(lines) != 1 || !strings.Contains(lines[0], "Oracle_Server offline") || idx[0] != "" {
-		t.Fatalf("lines %q idx %v", lines, idx)
+func TestListOfflineHostIsShortFooter(t *testing.T) {
+	lines, idx := RenderLines(nil, map[string]error{"Oracle_Server": errors.New("rex -S Oracle_Server: timeout")}, 80, -1)
+	all := strings.Join(plain(lines), "\n")
+	if !strings.Contains(all, "Oracle_Server offline") || strings.Contains(all, "timeout") {
+		t.Fatalf("lines %q", all)
+	}
+	for _, k := range idx {
+		if k != "" {
+			t.Fatalf("idx %v", idx)
+		}
 	}
 }
 
 func TestListEmpty(t *testing.T) {
-	lines, _ := RenderLines(nil, nil, 80, -1)
-	if len(lines) != 1 || !strings.Contains(lines[0], "No Claude Code sessions") {
-		t.Fatalf("lines %q", lines)
+	all := strings.Join(plain(must(RenderLines(nil, nil, 80, -1))), "\n")
+	if !strings.Contains(all, "No Claude sessions") {
+		t.Fatalf("lines %q", all)
 	}
 }

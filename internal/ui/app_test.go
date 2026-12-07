@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"rex-mission-control/internal/collect"
 	"rex-mission-control/internal/live"
@@ -91,7 +92,7 @@ func TestViewFitsPaneHeightAndKeepsHeader(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 6})
 	a.Update(host("", nil, ss...))
 	lines := strings.Split(a.View(), "\n")
-	if len(lines) > 6 || !strings.HasPrefix(lines[0], "mission") || !strings.Contains(lines[1], "▲") {
+	if len(lines) > 6 || !strings.Contains(ansi.Strip(lines[0]), "mission") || !strings.Contains(ansi.Strip(a.View()), "▲") {
 		t.Fatalf("view %d lines:\n%s", len(lines), a.View())
 	}
 }
@@ -111,5 +112,33 @@ func TestViewSaysLoadingBeforeFirstCollect(t *testing.T) {
 	a.Update(allMsg(nil))
 	if v := a.View(); strings.Contains(v, "Loading") {
 		t.Fatalf("still loading after collect:\n%s", v)
+	}
+}
+
+// A click anywhere on a card (either line) selects that session.
+func TestClickOnCardSecondLineSelectsIt(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
+	a.Update(host("", nil,
+		model.Session{BlockID: "a", State: model.Blocked, Project: "web", Topic: "one"},
+		model.Session{BlockID: "b", State: model.Idle, Project: "api", Topic: "two"}))
+	lines := strings.Split(ansi.Strip(a.View()), "\n")
+	y := -1
+	for i, l := range lines {
+		if strings.Contains(l, "two") {
+			y = i
+		}
+	}
+	a.Update(tea.MouseMsg{X: 3, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if a.cursor != 1 {
+		t.Fatalf("cursor %d after click on line %d:\n%s", a.cursor, y, strings.Join(lines, "\n"))
+	}
+}
+
+func TestHeaderShowsCountsCompactly(t *testing.T) {
+	ss := []model.Session{{State: model.Blocked}, {State: model.Done}, {State: model.Done}}
+	h := ansi.Strip(Header(ss, 30))
+	if !strings.Contains(h, "mission") || !strings.Contains(h, "▲1") || !strings.Contains(h, "✔2") || strings.Contains(h, "needs you") {
+		t.Fatalf("header %q", h)
 	}
 }

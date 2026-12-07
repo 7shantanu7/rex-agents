@@ -3,11 +3,19 @@
 Every Claude Code session you run in [Rex](https://rex.superlogical.com), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
 
 ```
-mission  ▲ 1 needs you  ✔ 2 done  ● 1 working
-1 ▲ api  Fix the login redirect
-2 ✔ web  Add dark mode  @Oracle_Server
-3 ✔ resume  Tailor resume for Stripe
-4 ● infra  Bump Terraform providers
+ mission         ▲1 ✔2 ●1
+─────────────────────────
+▌ ▲ api               2m
+▌   Fix the login redirect
+
+  ✔ web @Oracle_Server 9m
+    Add dark mode
+
+  ✔ resume            14m
+    Tailor resume for Stripe
+
+  ● infra             1m
+    Bump Terraform providers
 ```
 
 ## Install
