@@ -23,7 +23,7 @@ Every Claude Code session you run in [Rex](https://rex.superlogical.com), on eve
 You need Rex, Claude Code, and Go 1.26 or newer.
 
 ```sh
-git clone <this repo> && cd rex-mission-control && sh install.sh
+git clone https://github.com/7shantanu7/rex-agents.git && cd rex-agents && sh install.sh
 ```
 
 The installer puts `mission` in `~/.local/bin`, copies the Rex shortcut to `~/.local/share/rex-mission-control`, and adds one line to your Rex `init.lua`. If `init.lua` already exists it keeps a copy at `init.lua.mission-backup`. Then it reloads the Rex config. Nothing is sent anywhere except your own Rex servers.
@@ -136,4 +136,4 @@ Tested with Rex 1.0.2-preview.1 and Claude Code 2.1 on macOS.
 
 ## License
 
-MIT. Not affiliated with Anthropic or Superlogical.
+MIT.
