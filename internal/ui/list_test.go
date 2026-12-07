@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/model"
 )
 
@@ -143,8 +144,8 @@ func TestBlinkHidesNeedsYouMark(t *testing.T) {
 		{BlockID: "b", State: model.Blocked, Project: "web", Topic: "asks"},
 		{BlockID: "d", State: model.Done, Project: "api", Topic: "fine"},
 	}
-	on := plain(must(RenderLinesBlink(ss, nil, 30, -1, false)))
-	off := plain(must(RenderLinesBlink(ss, nil, 30, -1, true)))
+	on := plain(must(RenderLinesOpts(ss, nil, 30, -1, ListOpts{})))
+	off := plain(must(RenderLinesOpts(ss, nil, 30, -1, ListOpts{BlinkOff: true})))
 	if !strings.Contains(on[0], "▲") || strings.Contains(off[0], "▲") || !strings.Contains(off[3], "✔") {
 		t.Fatalf("on %q off %q", on, off)
 	}
@@ -153,5 +154,37 @@ func TestBlinkHidesNeedsYouMark(t *testing.T) {
 	}
 	if h := ansi.Strip(HeaderBlink(ss, 30, true)); strings.Contains(h, "▲") || !strings.Contains(h, "✔1") {
 		t.Fatalf("header %q", h)
+	}
+}
+
+func TestCompactIsOneLinePerSession(t *testing.T) {
+	ss := []model.Session{
+		{BlockID: "a", State: model.Blocked, Project: "web", Topic: "one"},
+		{BlockID: "b", State: model.Done, Project: "api", Topic: "two"},
+	}
+	lines, idx := RenderLinesOpts(ss, nil, 30, -1, ListOpts{Compact: true})
+	p := plain(lines)
+	if len(p) != 2 || !strings.Contains(p[0], "one") || !strings.Contains(p[1], "two") || idx[1] != "b" {
+		t.Fatalf("lines %q idx %v", p, idx)
+	}
+}
+
+func TestHideAgeAndProject(t *testing.T) {
+	at := fixedNow(t)
+	ss := []model.Session{{BlockID: "a", State: model.Done, Project: "web", Topic: "one", Since: at.Add(-3 * time.Minute)}}
+	p := plain(must(RenderLinesOpts(ss, nil, 30, -1, ListOpts{HideAge: true, HideProject: true})))
+	if len(p) != 1 || strings.Contains(p[0], "3m") || strings.Contains(strings.Join(p, ""), "web") {
+		t.Fatalf("lines %q", p)
+	}
+}
+
+func TestApplyColors(t *testing.T) {
+	old := stateColor[model.Blocked]
+	t.Cleanup(func() { ApplyColors(config.Default().Colors) })
+	c := config.Default().Colors
+	c.NeedsYou = "#ff0000"
+	ApplyColors(c)
+	if stateColor[model.Blocked] != "#ff0000" || old == "#ff0000" {
+		t.Fatalf("color %v", stateColor[model.Blocked])
 	}
 }

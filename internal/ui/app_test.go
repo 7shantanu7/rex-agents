@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -194,5 +197,95 @@ func TestBlinkRunsOnlyWhileSomeoneNeedsYou(t *testing.T) {
 	_, cmd = a.Update(blinkMsg{})
 	if a.blinking || a.blinkOff || cmd != nil {
 		t.Fatalf("still blinking after the wait ended: blinking=%v off=%v", a.blinking, a.blinkOff)
+	}
+}
+
+func newConfiguredApp(t *testing.T, c config.Config, pick bool) *App {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	return NewApp(ctx, AppConfig{Runner: &rexcli.FakeRunner{}, Streamer: idleStreamer{}, Timeout: time.Second,
+		AlertPath: "/nonexistent", Pick: pick, Settings: c})
+}
+
+// Esc must not close the docked list by accident, unless asked to.
+func TestEscQuitsOnlyWhenSetOrPicking(t *testing.T) {
+	c := config.Default()
+	if cmd := newConfiguredApp(t, c, false).key("esc"); cmd != nil {
+		t.Fatal("esc closed the docked list")
+	}
+	if cmd := newConfiguredApp(t, c, true).key("esc"); cmd == nil {
+		t.Fatal("esc did not close the picker")
+	}
+	c.List.EscQuits = true
+	if cmd := newConfiguredApp(t, c, false).key("esc"); cmd == nil {
+		t.Fatal("esc_quits = true ignored")
+	}
+	if cmd := newConfiguredApp(t, config.Default(), false).key("q"); cmd == nil {
+		t.Fatal("q must always quit")
+	}
+}
+
+func TestHideIdleSessions(t *testing.T) {
+	c := config.Default()
+	c.List.ShowIdle = false
+	a := newConfiguredApp(t, c, false)
+	a.Update(host("", nil, model.Session{BlockID: "i", State: model.Idle, Topic: "rest"}, model.Session{BlockID: "d", State: model.Done, Topic: "fin"}))
+	if len(a.sessions) != 1 || a.sessions[0].BlockID != "d" {
+		t.Fatalf("sessions %+v", a.sessions)
+	}
+}
+
+func TestBlinkOffInSettings(t *testing.T) {
+	c := config.Default()
+	c.List.Blink = false
+	a := newConfiguredApp(t, c, false)
+	a.Update(host("", nil, model.Session{BlockID: "b", State: model.Blocked, Topic: "x"}))
+	if a.blinking {
+		t.Fatal("blinking with blink = false")
+	}
+}
+
+// r re-reads the settings file, so edits apply without restarting the list.
+func TestRReloadsSettings(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	a := newConfiguredApp(t, config.Default(), false)
+	a.cfg.SettingsPath = p
+	os.WriteFile(p, []byte("[list]\ncompact = true\n"), 0o644)
+	a.key("r")
+	if !a.cfg.Settings.List.Compact {
+		t.Fatal("settings not reloaded")
+	}
+	os.WriteFile(p, []byte("[list]\ncompact = maybe\n"), 0o644)
+	a.key("r")
+	if !a.cfg.Settings.List.Compact || !strings.Contains(a.status, "config.toml") {
+		t.Fatalf("a bad edit should keep the last good settings and say why: %+v %q", a.cfg.Settings.List, a.status)
+	}
+}
+
+// A long status (a bad settings file) wraps instead of being cut off.
+func TestLongStatusWraps(t *testing.T) {
+	a := newConfiguredApp(t, config.Default(), false)
+	a.Update(tea.WindowSizeMsg{Width: 24, Height: 30})
+	a.Update(allMsg(nil))
+	a.status = "config.toml: toml: line 8 (last key \"list.compact\"): expected value but found \"maybe\" instead"
+	v := ansi.Strip(a.View())
+	if !strings.Contains(v, "maybe") {
+		t.Fatalf("status cut off:\n%s", v)
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if lipgloss.Width(l) > 24 {
+			t.Fatalf("line too wide: %q", l)
+		}
+	}
+}
+
+func TestReloadErrorNamesFileNotFolder(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	os.WriteFile(p, []byte("[list]\ncompact = maybe\n"), 0o644)
+	a := newConfiguredApp(t, config.Default(), false)
+	a.cfg.SettingsPath = p
+	a.key("r")
+	if strings.Contains(a.status, filepath.Dir(p)) || !strings.HasPrefix(a.status, "config.toml") {
+		t.Fatalf("status %q", a.status)
 	}
 }

@@ -2,13 +2,16 @@ package ui
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mattn/go-runewidth"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/jump"
 	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/model"
@@ -17,13 +20,14 @@ import (
 
 // AppConfig is what `mission watch` needs.
 type AppConfig struct {
-	Runner    rexcli.Runner
-	Streamer  live.Streamer
-	Timeout   time.Duration
-	Client    string // --client override for jumps
-	Pick      bool   // exit after one jump
-	AlertPath string
-	Refresh   time.Duration // safety re-collect, default 30s
+	Runner       rexcli.Runner
+	Streamer     live.Streamer
+	Timeout      time.Duration
+	Client       string // --client override for jumps
+	Pick         bool   // exit after one jump
+	AlertPath    string
+	Settings     config.Config // zero value means the defaults
+	SettingsPath string        // where r re-reads the settings from; "" never re-reads
 }
 
 type (
@@ -62,8 +66,8 @@ type App struct {
 }
 
 func NewApp(ctx context.Context, cfg AppConfig) *App {
-	if cfg.Refresh == 0 {
-		cfg.Refresh = 30 * time.Second
+	if cfg.Settings.List.RefreshSeconds == 0 { // not loaded: use the defaults
+		cfg.Settings = config.Default()
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &App{
@@ -80,7 +84,9 @@ func (a *App) Init() tea.Cmd {
 }
 
 func (a *App) collectAll() tea.Cmd {
-	return func() tea.Msg { return allMsg(collect.CollectAll(a.ctx, a.cfg.Runner, a.cfg.Timeout)) }
+	return func() tea.Msg {
+		return allMsg(collect.CollectAll(a.ctx, a.cfg.Runner, a.cfg.Timeout, a.cfg.Settings.KeepHost))
+	}
 }
 
 func (a *App) collectHost(h string) tea.Cmd {
@@ -109,11 +115,9 @@ func (a *App) listen() tea.Cmd {
 	}
 }
 
-// blinkEvery is how long the ▲ of a session that needs you stays on, then off.
-const blinkEvery = 600 * time.Millisecond
-
-func blinkTick() tea.Cmd {
-	return tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blinkMsg{} })
+// blinkTick waits one blink phase (list.blink_ms).
+func (a *App) blinkTick() tea.Cmd {
+	return tea.Tick(a.cfg.Settings.BlinkEvery(), func(time.Time) tea.Msg { return blinkMsg{} })
 }
 
 func (a *App) needsYou() bool {
@@ -128,15 +132,15 @@ func (a *App) needsYou() bool {
 // startBlink starts the blink timer when a session needs you and it isn't
 // running yet. The timer stops itself once nobody is waiting.
 func (a *App) startBlink() tea.Cmd {
-	if a.blinking || !a.needsYou() {
+	if a.blinking || !a.cfg.Settings.List.Blink || !a.needsYou() {
 		return nil
 	}
 	a.blinking = true
-	return blinkTick()
+	return a.blinkTick()
 }
 
 func (a *App) tick() tea.Cmd {
-	return tea.Tick(a.cfg.Refresh, func(time.Time) tea.Msg { return tickMsg{} })
+	return tea.Tick(a.cfg.Settings.Refresh(), func(time.Time) tea.Msg { return tickMsg{} })
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -166,7 +170,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.blinkOff = !a.blinkOff
-		return a, blinkTick()
+		return a, a.blinkTick()
 	case sigMsg:
 		cmds := []tea.Cmd{a.listen()}
 		if m.Down {
@@ -199,8 +203,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *App) key(k string) tea.Cmd {
 	switch k {
-	case "q", "ctrl+c", "esc":
+	case "q", "ctrl+c":
 		return tea.Quit
+	case "esc": // easy to hit by accident: closes the picker, but the docked list only when asked
+		if a.cfg.Pick || a.cfg.Settings.List.EscQuits {
+			return tea.Quit
+		}
 	case "up", "k":
 		a.moveTo(a.cursor - 1)
 	case "down", "j":
@@ -208,7 +216,8 @@ func (a *App) key(k string) tea.Cmd {
 	case "enter":
 		return a.jumpTo(a.cursor)
 	case "r":
-		return a.collectAll()
+		a.reloadSettings()
+		return tea.Batch(a.collectAll(), a.startBlink())
 	default:
 		if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 			return a.jumpTo(int(k[0] - '1'))
@@ -279,7 +288,16 @@ func (a *App) rebuild() {
 		all = append(all, r)
 	}
 	a.sessions = collect.Flatten(all)
-	a.alerter.Observe(a.sessions)
+	a.alerter.Observe(a.sessions) // alerts still fire for sessions the list hides
+	if !a.cfg.Settings.List.ShowIdle {
+		shown := a.sessions[:0]
+		for _, s := range a.sessions {
+			if s.State != model.Idle {
+				shown = append(shown, s)
+			}
+		}
+		a.sessions = shown
+	}
 	for i, s := range a.sessions {
 		if Key(s) == a.selKey {
 			a.cursor = i
@@ -294,7 +312,7 @@ const headerRows = 2
 
 // sessionAt maps a screen row to the index of the session drawn there, or -1.
 func (a *App) sessionAt(y int) int {
-	_, idx := RenderLines(a.sessions, a.offline, a.width, a.cursor)
+	_, idx := RenderLinesOpts(a.sessions, a.offline, a.width, a.cursor, a.listOpts())
 	row := y - headerRows
 	if row < 0 || row >= len(idx) || idx[row] == "" {
 		return -1
@@ -307,14 +325,43 @@ func (a *App) sessionAt(y int) int {
 	return -1
 }
 
+// reloadSettings re-reads the settings file. A file that can't be used
+// keeps the settings in use and says why in the status line.
+func (a *App) reloadSettings() {
+	if a.cfg.SettingsPath == "" {
+		return
+	}
+	c, err := config.Load(a.cfg.SettingsPath)
+	if err != nil {
+		p := a.cfg.SettingsPath
+		a.status = strings.ReplaceAll(err.Error(), p, filepath.Base(p))
+		return
+	}
+	a.status = ""
+	a.cfg.Settings = c
+	ApplyColors(c.Colors)
+	if !c.List.Blink {
+		a.blinkOff = false
+	}
+}
+
+func (a *App) listOpts() ListOpts {
+	l := a.cfg.Settings.List
+	return ListOpts{BlinkOff: a.blinkOff, HideAge: !l.ShowAge, HideProject: !l.ShowProject, Compact: l.Compact}
+}
+
 func (a *App) View() string {
 	head := []string{HeaderBlink(a.sessions, a.width, a.blinkOff), Rule(a.width)}
+	opts := a.listOpts()
 	if !a.loaded {
 		return strings.Join(append(head, dim.Render(runewidthTruncate("  Loading…", a.width))), "\n")
 	}
-	lines, _ := RenderLinesBlink(a.sessions, a.offline, a.width, a.cursor, a.blinkOff)
+	lines, _ := RenderLinesOpts(a.sessions, a.offline, a.width, a.cursor, opts)
 	if a.status != "" {
-		lines = append(lines, "", dim.Render(runewidthTruncate("  "+a.status, a.width)))
+		lines = append(lines, "")
+		for _, l := range wrap(a.status, a.width-2) {
+			lines = append(lines, dim.Render("  "+l))
+		}
 	}
 	// Keep the header and the top rows (needs you comes first); drop the rest.
 	if room := a.height - headerRows; a.height > 0 && len(lines) > room {
@@ -328,4 +375,32 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// wrap breaks s into lines at most width cells wide, at spaces when it can.
+func wrap(s string, width int) []string {
+	width = max(width, 4)
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(strings.ReplaceAll(s, "\n", " ")) {
+		for runewidth.StringWidth(word) > width { // a word longer than a line
+			if line != "" {
+				out, line = append(out, line), ""
+			}
+			head := runewidth.Truncate(word, width, "")
+			out, word = append(out, head), word[len(head):]
+		}
+		switch {
+		case line == "":
+			line = word
+		case runewidth.StringWidth(line)+1+runewidth.StringWidth(word) <= width:
+			line += " " + word
+		default:
+			out, line = append(out, line), word
+		}
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
 }

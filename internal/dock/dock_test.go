@@ -65,7 +65,7 @@ type resizeReq struct {
 // as tall as that pane: a fifth of the window wide, at most half the pane.
 func TestDockSplitsTopRightPaneSideways(t *testing.T) {
 	f := fake(t)
-	n, err := Dock(context.Background(), f, sess, "/bin/mission")
+	n, err := Dock(context.Background(), f, sess, "/bin/mission", 0.2, 0.5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,4 +132,23 @@ func TestUndockClosesOnlyMissionPanes(t *testing.T) {
 	if last := strings.Join(f.Calls[len(f.Calls)-1], " "); last != "block close block:M" {
 		t.Fatalf("calls %v", f.Calls)
 	}
+}
+
+// dock.width from the settings sets the list's share of the window.
+func TestDockUsesWidthSetting(t *testing.T) {
+	f := fake(t)
+	if _, err := Dock(context.Background(), f, sess, "/bin/mission", 0.3, 0.5); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range f.Calls {
+		if len(c) >= 4 && c[2] == "session.new_split" {
+			var r splitReq
+			json.Unmarshal([]byte(c[3]), &r)
+			if r.Anchor == mainPane && math.Abs(r.Ratio-0.7) > 1e-9 {
+				t.Fatalf("ratio %v, want 0.7", r.Ratio)
+			}
+			return
+		}
+	}
+	t.Fatal("no split")
 }

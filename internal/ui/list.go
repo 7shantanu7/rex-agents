@@ -10,26 +10,43 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/model"
 )
 
 var (
-	stateColor = map[model.State]lipgloss.Color{
-		model.Blocked: "214", // amber: needs you
-		model.Done:    "114", // green
-		model.Working: "75",  // blue
-		model.Idle:    "244", // grey
-		model.Error:   "203", // red
-	}
-	accent  = lipgloss.Color("141")
-	title   = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	dim     = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	topic   = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	topicHi = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
-	bar     = lipgloss.NewStyle().Foreground(accent)
+	stateColor                      map[model.State]lipgloss.Color
+	title, dim, topic, topicHi, bar lipgloss.Style
 
 	now = time.Now
 )
+
+func init() { ApplyColors(config.Default().Colors) }
+
+// ApplyColors sets the list's colors from the settings.
+func ApplyColors(c config.Colors) {
+	stateColor = map[model.State]lipgloss.Color{
+		model.Blocked: lipgloss.Color(c.NeedsYou),
+		model.Done:    lipgloss.Color(c.Done),
+		model.Working: lipgloss.Color(c.Working),
+		model.Idle:    lipgloss.Color(c.Idle),
+		model.Error:   lipgloss.Color(c.Error),
+	}
+	accent := lipgloss.Color(c.Accent)
+	title = lipgloss.NewStyle().Foreground(accent).Bold(true)
+	bar = lipgloss.NewStyle().Foreground(accent)
+	dim = lipgloss.NewStyle().Foreground(lipgloss.Color(c.Dim))
+	topic = lipgloss.NewStyle().Foreground(lipgloss.Color(c.Text))
+	topicHi = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Bold(false)
+}
+
+// ListOpts are the display settings and the blink phase.
+type ListOpts struct {
+	BlinkOff    bool // hide the ▲ of sessions that need you this phase
+	HideAge     bool
+	HideProject bool
+	Compact     bool // one line per session, no gaps
+}
 
 func stateStyle(st model.State) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(stateColor[st])
@@ -48,18 +65,17 @@ func Key(s model.Session) string {
 // a short footer line per offline host. idx[i] is the Key of the session that
 // line i belongs to, or "". Every line fits in width cells.
 func RenderLines(ss []model.Session, offline map[string]error, width, cursor int) (lines []string, idx []string) {
-	return RenderLinesBlink(ss, offline, width, cursor, false)
+	return RenderLinesOpts(ss, offline, width, cursor, ListOpts{})
 }
 
-// RenderLinesBlink is RenderLines with the blink phase: when blinkOff is
-// true, the ▲ of each session that needs you is drawn as a space.
-func RenderLinesBlink(ss []model.Session, offline map[string]error, width, cursor int, blinkOff bool) (lines []string, idx []string) {
+// RenderLinesOpts is RenderLines with display settings.
+func RenderLinesOpts(ss []model.Session, offline map[string]error, width, cursor int, o ListOpts) (lines []string, idx []string) {
 	width = max(width, 8)
 	ss = append([]model.Session(nil), ss...)
 	collect.SortSessions(ss)
 	add := func(line, key string) { lines, idx = append(lines, line), append(idx, key) }
 	for i, s := range ss {
-		if i > 0 {
+		if i > 0 && !o.Compact {
 			add("", "")
 		}
 		gutter, ts := "  ", topic
@@ -67,7 +83,7 @@ func RenderLinesBlink(ss []model.Session, offline map[string]error, width, curso
 			gutter, ts = bar.Render("▌")+" ", topicHi
 		}
 		age := ""
-		if !s.Since.IsZero() {
+		if !s.Since.IsZero() && !o.HideAge {
 			age = Age(s.Since, now())
 		}
 		t := s.Topic
@@ -82,10 +98,13 @@ func RenderLinesBlink(ss []model.Session, offline map[string]error, width, curso
 		t = runewidthTruncate(t, max(room, 1))
 		pad := max(width-4-runewidth.StringWidth(t)-runewidth.StringWidth(age), 0)
 		mark := stateStyle(s.State).Render(s.State.Mark())
-		if blinkOff && s.State == model.Blocked {
+		if o.BlinkOff && s.State == model.Blocked {
 			mark = " "
 		}
 		add(gutter+mark+" "+ts.Render(t)+strings.Repeat(" ", pad)+dim.Render(age), Key(s))
+		if o.Compact || o.HideProject {
+			continue
+		}
 		// Line 2: the project and, for remote sessions, the host, both dim.
 		where := s.Project
 		if where == "" {

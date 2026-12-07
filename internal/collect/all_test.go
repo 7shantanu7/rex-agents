@@ -20,7 +20,7 @@ func TestCollectAllSlowHostTimesOut(t *testing.T) {
 		return nil
 	}
 	start := time.Now()
-	res := CollectAll(context.Background(), f, 100*time.Millisecond)
+	res := CollectAll(context.Background(), f, 100*time.Millisecond, nil)
 	if d := time.Since(start); d > 300*time.Millisecond {
 		t.Fatalf("took %v", d)
 	}
@@ -34,7 +34,7 @@ func TestCollectAllSlowHostTimesOut(t *testing.T) {
 
 func TestCollectAllNoHostsCommand(t *testing.T) {
 	f := hostFake() // no "hosts" response: rex hosts failing must not lose local sessions
-	res := CollectAll(context.Background(), f, time.Second)
+	res := CollectAll(context.Background(), f, time.Second, nil)
 	if len(res) != 1 || len(res[0].Sessions) != 1 {
 		t.Fatalf("got %+v", res)
 	}
@@ -54,6 +54,20 @@ func TestSortSessionsGroupOrder(t *testing.T) {
 	for i, w := range want {
 		if ss[i].Topic != w {
 			t.Fatalf("pos %d: got %q, order %v", i, ss[i].Topic, ss)
+		}
+	}
+}
+
+func TestCollectAllSkipsHosts(t *testing.T) {
+	f := hostFake()
+	f.Responses["hosts"] = []byte("LABEL          ENDPOINTS                  SOURCE\nOracle_Server  ssh://u@h  stored\n")
+	res := CollectAll(context.Background(), f, time.Second, func(h string) bool { return h == "" })
+	if len(res) != 1 || res[0].Host != "" {
+		t.Fatalf("got %+v", res)
+	}
+	for _, c := range f.Calls {
+		if len(c) > 0 && c[0] == "-S" {
+			t.Fatalf("called a skipped host: %v", c)
 		}
 	}
 }

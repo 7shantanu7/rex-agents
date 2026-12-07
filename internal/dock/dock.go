@@ -12,13 +12,6 @@ import (
 
 const Label = "mission"
 
-// Width is the share of the window the list aims for; it never takes more
-// than MaxShare of the pane it splits.
-const (
-	Width    = 0.2
-	MaxShare = 0.5
-)
-
 type node struct {
 	Rect    []float64 `json:"rect"`
 	BlockID string    `json:"block_id"`
@@ -80,20 +73,21 @@ func topRightPane(n *node) (id string, width float64) {
 	return id, width
 }
 
-// ratio is the share of the pane that stays with it: the list gets Width of
-// the window, but no more than MaxShare of the pane.
-func ratio(paneWidth float64) float64 {
-	share := MaxShare
+// ratio is the share of the pane that stays with it: the list gets width of
+// the window, but no more than maxShare of the pane.
+func ratio(paneWidth, width, maxShare float64) float64 {
+	share := maxShare
 	if paneWidth > 0 {
-		share = math.Min(MaxShare, Width/paneWidth)
+		share = math.Min(maxShare, width/paneWidth)
 	}
 	return math.Round((1-share)*1000) / 1000
 }
 
 // Dock opens `bin watch` as a narrow column on the right side of the
 // top-right pane of every window in the session that has no list yet.
-// It returns how many it opened.
-func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string) (int, error) {
+// The list takes width of the window (0.2 is a fifth), but never more than
+// maxShare of the pane it splits. It returns how many it opened.
+func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string, width, maxShare float64) (int, error) {
 	l, err := inspect(ctx, r, sessionID)
 	if err != nil {
 		return 0, err
@@ -116,7 +110,7 @@ func Dock(ctx context.Context, r rexcli.Runner, sessionID, bin string) (int, err
 		if has || anchor == "" {
 			continue
 		}
-		keep := ratio(paneWidth)
+		keep := ratio(paneWidth, width, maxShare)
 		req, _ := json.Marshal(map[string]any{
 			"session_id": sessionID, "anchor_id": anchor,
 			"direction": "horizontal", "side": "after", "ratio": keep, "focus": false,

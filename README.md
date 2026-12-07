@@ -36,12 +36,14 @@ Then run `mission doctor`.
 | --- | --- |
 | `mission` | Print every session: host, state, age, project, topic. |
 | `mission --json` | The same as JSON, plus hosts that didn't answer. |
-| `mission watch` | A live list. Arrow keys or j/k and Enter, the keys 1 to 9, or a click jump to a session. `r` refreshes, `q` quits. |
+| `mission watch` | A live list. Arrow keys or j/k and Enter, the keys 1 to 9, or a click jump to a session. `r` refreshes and re-reads the settings, `q` quits. |
 | `mission go NAME` | Jump to a session. NAME is part of its topic or project, or its id. If it matches more than one, mission lists them and does nothing. |
 | `mission show NAME` | Print the end of a session's screen. |
 | `mission dock` | Open the live list as a narrow column on the right side of the top-right pane, in every tab that has none. |
 | `mission undock` | Close those lists. |
 | `mission doctor` | Check Rex, each host, the Rex app, Remote Control, and say what to fix. |
+| `mission config` | Show the settings in use and where the file is. |
+| `mission config init` | Write a settings file with every option and its default, to edit. |
 
 Cmd+Shift+M opens the picker anywhere in Rex, as a narrow column beside the current pane. It's also in the command palette as "Mission: Pick Session". To use another key, put `MISSION_KEY = "cmd+shift+j"` in `init.lua` above the rex-mission-control line, or `false` for no key.
 
@@ -52,6 +54,28 @@ Cmd+Shift+M opens the picker anywhere in Rex, as a narrow column beside the curr
 | ● | working | Running. |
 | ○ | idle | At rest. |
 | ✖ | error | Stopped with an error. |
+
+### Settings
+
+Run `mission config init` to write `~/.config/rex-mission-control/config.toml` (or under `$XDG_CONFIG_HOME`). Every option is in it with its default, so change what you want and delete the rest. Press `r` in the list to apply changes; `[dock]` changes apply at the next `mission dock`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `list.blink` | `true` | Blink the ▲ of sessions that need you. |
+| `list.blink_ms` | `600` | How long each blink phase lasts. |
+| `list.show_age` | `true` | Show how long each session has been in its state. |
+| `list.show_project` | `true` | Show the project under each topic. |
+| `list.show_idle` | `true` | List sessions that are at rest. |
+| `list.compact` | `false` | One line per session, no gaps. |
+| `list.esc_quits` | `false` | Let Esc close the docked list. q and Ctrl+C always do; Esc always closes the picker. |
+| `list.refresh_seconds` | `30` | How often to re-read everything as a safety net. |
+| `dock.width` | `0.2` | The docked list's share of the window. |
+| `dock.max_share` | `0.5` | The most of the split pane the list may take. |
+| `hosts.include_remote` | `true` | List sessions on the hosts in `rex hosts`. |
+| `hosts.skip` | `[]` | Host labels to leave out. |
+| `colors.*` | | `needs_you`, `done`, `working`, `idle`, `error`, `accent`, `dim`, `text`: a 256-color number or `#rrggbb`. |
+
+A setting mission can't use (a typo, a value out of range) is named in the error, and the list keeps the settings it had. The picker key lives in your Rex `init.lua` (see above).
 
 ### Alerts
 

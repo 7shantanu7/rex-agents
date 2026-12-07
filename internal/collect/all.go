@@ -21,11 +21,22 @@ type HostResult struct {
 // CollectAll collects the local server and every host in `rex hosts` in
 // parallel, each under its own timeout, so one slow host can't hold up the rest.
 // Results are local first, then hosts in `rex hosts` order.
-func CollectAll(ctx context.Context, r rexcli.Runner, perHost time.Duration) []HostResult {
+//
+// keep, when not nil, picks the hosts to collect ("" is the local server).
+func CollectAll(ctx context.Context, r rexcli.Runner, perHost time.Duration, keep func(host string) bool) []HostResult {
 	hctx, cancel := context.WithTimeout(ctx, perHost)
 	hosts, _ := rexcli.Hosts(hctx, r) // no hosts command or none configured: local only
 	cancel()
 	all := append([]string{""}, hosts...)
+	if keep != nil {
+		kept := all[:0]
+		for _, h := range all {
+			if keep(h) {
+				kept = append(kept, h)
+			}
+		}
+		all = kept
+	}
 
 	res := make([]HostResult, len(all))
 	var wg sync.WaitGroup

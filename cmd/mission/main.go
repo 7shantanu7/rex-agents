@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"rex-mission-control/internal/collect"
+	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/dock"
 	"rex-mission-control/internal/doctor"
 	"rex-mission-control/internal/jump"
@@ -32,6 +34,8 @@ Usage:
   mission show NAME      print a session's screen
   mission dock|undock    add or remove the list pane in every tab
   mission doctor         check the setup
+  mission config         show the settings and where the file is
+  mission config init    write a settings file to edit
 
 Flags:
 `
@@ -56,10 +60,15 @@ func main() {
 	}
 	r := rexcli.ExecRunner{}
 	ctx := context.Background()
+	settings, settingsErr := config.Load(config.Path())
+	if settingsErr != nil && arg(0) != "config" {
+		fmt.Fprintln(os.Stderr, "mission: using the default settings:", settingsErr)
+	}
+	ui.ApplyColors(settings.Colors)
 
 	switch cmd := arg(0); cmd {
 	case "":
-		res := collect.CollectAll(ctx, r, *timeout)
+		res := collect.CollectAll(ctx, r, *timeout, settings.KeepHost)
 		if *jsonOut {
 			exitOn(ui.RenderJSON(os.Stdout, res))
 			return
@@ -70,6 +79,7 @@ func main() {
 		app := ui.NewApp(ctx, ui.AppConfig{
 			Runner: r, Streamer: live.ExecStreamer{}, Timeout: *timeout, Client: *client, Pick: *pick,
 			AlertPath: filepath.Join(home, ".config", "rex-mission-control", "alert"),
+			Settings:  settings, SettingsPath: config.Path(),
 		})
 		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		app.Shutdown() // stop the rex events processes before exiting
@@ -83,12 +93,30 @@ func main() {
 		var err error
 		if cmd == "dock" {
 			bin, _ := os.Executable()
-			n, err = dock.Dock(ctx, r, sid, bin)
+			n, err = dock.Dock(ctx, r, sid, bin, settings.Dock.Width, settings.Dock.MaxShare)
 		} else {
 			n, err = dock.Undock(ctx, r, sid)
 		}
 		exitOn(err)
 		fmt.Printf("%sed %d tab(s)\n", cmd, n)
+	case "config":
+		path := config.Path()
+		switch arg(1) {
+		case "init":
+			exitOn(config.Init(path))
+			fmt.Println("wrote", path)
+		case "":
+			fmt.Println("#", path)
+			if settingsErr != nil {
+				fmt.Println("# not used:", settingsErr)
+				fmt.Println("# these are the defaults in use instead:")
+			} else if _, err := os.Stat(path); err != nil {
+				fmt.Println("# no file yet; these are the defaults. `mission config init` writes one to edit.")
+			}
+			exitOn(toml.NewEncoder(os.Stdout).Encode(settings))
+		default:
+			exitOn(fmt.Errorf("unknown config command %q: use `mission config` or `mission config init`", arg(1)))
+		}
 	case "doctor":
 		if !doctor.Print(os.Stdout, doctor.Run(ctx, r, rexcli.RexPath())) {
 			os.Exit(1)
@@ -114,7 +142,7 @@ func find(ctx context.Context, r rexcli.Runner, name string) model.Session {
 	if name == "" {
 		exitOn(fmt.Errorf("give a session name: part of its topic or project, or its id"))
 	}
-	s, err := match.Find(collect.Flatten(collect.CollectAll(ctx, r, *timeout)), name)
+	s, err := match.Find(collect.Flatten(collect.CollectAll(ctx, r, *timeout, nil)), name)
 	exitOn(err)
 	return s
 }

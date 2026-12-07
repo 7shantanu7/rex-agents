@@ -86,7 +86,7 @@ func Run(ctx context.Context, r rexcli.Runner, rexBin string) []Check {
 	}
 
 	n := 0
-	for _, res := range collect.CollectAll(ctx, r, checkTimeout) {
+	for _, res := range collect.CollectAll(ctx, r, checkTimeout, nil) {
 		n += len(res.Sessions)
 	}
 	if n == 0 {
