@@ -30,18 +30,19 @@ func splits(f *rexcli.FakeRunner) [][]string {
 	return out
 }
 
-func apiCalls(f *rexcli.FakeRunner) [][]string {
+func apiCalls(f *rexcli.FakeRunner, method string) [][]string {
 	var out [][]string
 	for _, c := range f.Calls {
-		if len(c) > 2 && c[0] == "api" && c[2] == "session.new_split" {
+		if len(c) > 2 && c[0] == "api" && c[2] == method {
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
-// The list is a narrow column the full height of the tab, at its right edge.
-func TestDockAddsNarrowFullHeightColumn(t *testing.T) {
+// The list floats as a small box in the top-right corner of each tab,
+// leaving the panes underneath as they are.
+func TestDockFloatsSmallBoxInTopRightCorner(t *testing.T) {
 	f := fake(t)
 	f.Hook = func(_ context.Context, args []string) error {
 		if len(args) > 2 && args[0] == "api" {
@@ -53,17 +54,15 @@ func TestDockAddsNarrowFullHeightColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls := apiCalls(f)
+	calls := apiCalls(f, "session.new_layer")
 	if n != 1 || len(calls) != 1 {
-		t.Fatalf("docked %d, calls %v", n, calls)
+		t.Fatalf("docked %d, calls %v", n, f.Calls)
 	}
 	var req struct {
-		SessionID string  `json:"session_id"`
-		Anchor    string  `json:"anchor_id"`
-		Direction string  `json:"direction"`
-		Side      string  `json:"side"`
-		Ratio     float64 `json:"ratio"`
-		Focus     bool    `json:"focus"`
+		SessionID string    `json:"session_id"`
+		WindowID  string    `json:"window_id"`
+		Bounds    []float64 `json:"bounds"`
+		Focus     bool      `json:"focus"`
 		Layout    struct {
 			Block struct {
 				Label   string `json:"label"`
@@ -76,20 +75,16 @@ func TestDockAddsNarrowFullHeightColumn(t *testing.T) {
 	if err := json.Unmarshal([]byte(calls[0][3]), &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.SessionID != sess || req.Anchor != "block:01a24db4-f12f-76b2-ba65-34defaa5b501" || req.Direction != "horizontal" ||
-		req.Side != "after" || req.Ratio != 0.8 || req.Focus || req.Layout.Block.Label != "mission" ||
-		strings.Join(req.Layout.Block.Options.Command, " ") != "/bin/mission watch" {
+	b := req.Bounds
+	if req.SessionID != sess || req.WindowID != "window:01a24db4-f15a-70bb-bef1-d6d4ae54a42a" || req.Focus ||
+		req.Layout.Block.Label != "mission" || strings.Join(req.Layout.Block.Options.Command, " ") != "/bin/mission watch" {
 		t.Fatalf("request %+v", req)
 	}
-}
-
-func TestDockAnchorsAtTheWholeLayout(t *testing.T) {
-	whole := node{Split: &split{ID: "split:ROOT", Before: &node{BlockID: "a"}, After: &node{BlockID: "b"}}}
-	if got := rootID(&whole); got != "split:ROOT" {
-		t.Fatalf("got %q", got)
+	if len(b) != 4 || b[2] > 0.25 || b[3] > 0.3 || b[0]+b[2] < 0.97 || b[0]+b[2] > 1 || b[1] > 0.03 {
+		t.Fatalf("bounds %v: want a small box at the top-right corner", b)
 	}
-	if got := rootID(&node{BlockID: "block:ONLY"}); got != "block:ONLY" {
-		t.Fatalf("got %q", got)
+	if len(apiCalls(f, "session.new_split")) != 0 || len(apiCalls(f, "session.resize_pane")) != 0 {
+		t.Fatalf("dock changed the tiled layout: %v", f.Calls)
 	}
 }
 
@@ -105,34 +100,5 @@ func TestUndockClosesOnlyMissionPanes(t *testing.T) {
 	last := f.Calls[len(f.Calls)-1]
 	if strings.Join(last, " ") != "block close block:01a24e13-12ab-7791-af8d-b21cf970cb65" {
 		t.Fatalf("calls %v", f.Calls)
-	}
-}
-
-// Rex's "Autobalance splits" setting evens panes out when one opens, so dock
-// must set the border itself after creating the column.
-func TestDockResizesColumnAfterCreating(t *testing.T) {
-	f := fake(t)
-	f.Hook = func(_ context.Context, args []string) error {
-		if len(args) > 2 && args[0] == "api" {
-			f.Responses[strings.Join(args, " ")] = []byte(`{"block_ids":["block:NEW"]}`)
-		}
-		return nil
-	}
-	if _, err := Dock(context.Background(), f, sess, "/bin/mission"); err != nil {
-		t.Fatal(err)
-	}
-	last := f.Calls[len(f.Calls)-1]
-	if len(last) < 4 || last[2] != "session.resize_pane" {
-		t.Fatalf("last call %v", last)
-	}
-	var req struct {
-		Direction string  `json:"direction"`
-		Before    string  `json:"before_block_id"`
-		After     string  `json:"after_block_id"`
-		Ratio     float64 `json:"ratio"`
-	}
-	json.Unmarshal([]byte(last[3]), &req)
-	if req.Direction != "horizontal" || req.Before != "block:01a24db4-f12f-76b2-ba65-34defaa5b501" || req.After != "block:NEW" || req.Ratio != 0.8 {
-		t.Fatalf("resize %+v", req)
 	}
 }
