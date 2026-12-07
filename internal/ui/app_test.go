@@ -102,3 +102,14 @@ func TestHeaderFitsWidth(t *testing.T) {
 		t.Fatalf("header %d cells wide", w)
 	}
 }
+
+func TestViewSaysLoadingBeforeFirstCollect(t *testing.T) {
+	a, _ := newTestApp(t)
+	if v := a.View(); !strings.Contains(v, "Loading") || strings.Contains(v, "No Claude Code sessions") {
+		t.Fatalf("view before first collect:\n%s", v)
+	}
+	a.Update(allMsg(nil))
+	if v := a.View(); strings.Contains(v, "Loading") {
+		t.Fatalf("still loading after collect:\n%s", v)
+	}
+}

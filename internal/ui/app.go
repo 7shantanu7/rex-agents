@@ -50,6 +50,7 @@ type App struct {
 	offline  map[string]error
 	cursor   int
 	selKey   string // the selected session; the cursor follows it when rows reorder
+	loaded   bool   // the first full collect has finished
 	width    int
 	height   int
 	status   string
@@ -117,11 +118,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
 	case allMsg:
+		a.loaded = true
 		for _, r := range m {
 			a.store(r)
 		}
 		a.rebuild()
 	case hostMsg:
+		a.loaded = true
 		a.store(collect.HostResult(m))
 		a.rebuild()
 		a.collecting[m.Host] = false
@@ -259,6 +262,9 @@ func (a *App) rebuild() {
 }
 
 func (a *App) View() string {
+	if !a.loaded {
+		return Header(nil, a.width) + "\n" + dim.Render(runewidthTruncate("  Loading…", a.width))
+	}
 	lines, _ := RenderLines(a.sessions, a.offline, a.width, a.cursor)
 	if a.status != "" {
 		lines = append(lines, dim.Render(runewidthTruncate(a.status, a.width)))

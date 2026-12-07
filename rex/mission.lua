@@ -12,12 +12,12 @@ rex.action{
   category = "Mission",
   keywords = "claude sessions agents jump picker",
   run = function(ctx)
-    local _, err = rex.session.new_split{
+    local split, err = rex.session.new_split{
       session_id = ctx.session_id,
       anchor_id = ctx.block_id,
-      direction = "vertical",
-      side = "before",
-      ratio = 0.35,
+      direction = "horizontal", -- a narrow column beside the current pane
+      side = "after",
+      ratio = 0.7,
       focus = true,
       layout = rex.layout.block{
         flavor = "com.superlogical.terminal.shell",
@@ -29,6 +29,16 @@ rex.action{
       },
     }
     if err ~= nil then error(err, 0) end
+    -- "Autobalance splits" evens panes out just after one opens; set the
+    -- border once that has happened, to keep the picker narrow.
+    rex.exec({ "sleep", "0.3" }) -- config Lua has no rex.sleep; Rex keeps working meanwhile
+    rex.session.resize_pane{
+      session_id = ctx.session_id,
+      direction = "horizontal",
+      before_block_id = ctx.block_id,
+      after_block_id = split.block_ids[1],
+      ratio = 0.7,
+    }
   end,
 }
 
