@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rex-agents: Live session list for Claude Code in Rex</title>
+  <meta name="description" content="A live list of every Claude Code session you run in Rex, on your Mac and every remote host. See which sessions need you and jump straight to them." />
+  <link rel="icon" href="images/rex-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://7shantanu7.github.io/rex-agents/" />
+  <meta property="og:title" content="rex-agents: which Claude Code session needs you?" />
+  <meta property="og:description" content="A live list of every Claude Code session you run in Rex, on your Mac and every remote host. See which sessions need you and jump straight to them." />
+  <meta property="og:image" content="https://7shantanu7.github.io/rex-agents/media/og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="rex-agents: which Claude Code session needs you?" />
+  <meta name="twitter:description" content="A live list of every Claude Code session you run in Rex, on your Mac and every remote host. See which sessions need you and jump straight to them." />
+  <meta name="twitter:image" content="https://7shantanu7.github.io/rex-agents/media/og.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #0d0c0e;
+      --bg-panel: #19171a;
+      --bg-stage: #0b0a0c;
+      --ink-primary: #e4e3e5;
+      --ink-lead: #939197;
+      --ink-desc: #96939a;
+      --ink-tagline: #969399;
+      --ink-footer-head: #8f8c93;
+      --ink-footer-link: #939097;
+      --ink-legal: #8f8b94;
+      --ink-dim: #7f7b83;
+      --btn-primary-bg: #e8e7e9;
+      --btn-primary-ink: #171419;
+      --btn-blue-bg: #278cba;
+      --btn-blue-ink: #ffffff;
+      --rule-header: #242125;
+      --rule-footer: #272329;
+      --border-demo: #262328;
+      --border-panel: #201d22;
+      --border-copy: #2c2830;
+      --toggle-edge: #37333a;
+      --dock-frame: #203742;
+      --dock-row: #151417;
+      --dock-selected: #268cba;
+      --dock-row-rule: #29262c;
+      --dock-label: #7fb4cb;
+      --cmd-glyph: #7c7881;
+      --key-strip: #8b8690;
+      --script-text: #a29da6;
+      --script-num: #79737e;
+      --script-hi: #e4e3e5;
+      --github-line: #b8b4bc;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.92em;
+      color: var(--ink-primary);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    .site-header {
+      height: 50px;
+      border-bottom: 1px solid var(--rule-header);
+      display: flex;
+      align-items: center;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .wordmark {
+      font-family: 'Inter', sans-serif;
+      font-size: 18px;
+      line-height: 22px;
+      font-weight: 400;
+      letter-spacing: -0.5px;
+      color: var(--ink-primary);
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--ink-primary);
+    }
+
+    .header-nav a {
+      transition: color 120ms ease;
+    }
+
+    .header-nav a:hover {
+      color: var(--ink-lead);
+    }
+
+    /* Hero */
+    .hero {
+      padding-top: 52px;
+    }
+
+    .hero-title {
+      font-family: 'Inter', sans-serif;
+      font-size: 40px;
+      line-height: 48px;
+      font-weight: 400;
+      letter-spacing: -1px;
+      color: var(--ink-primary);
+      max-width: 680px;
+    }
+
+    .hero-title .line-mask {
+      display: inline-block;
+      overflow: hidden;
+      vertical-align: bottom;
+    }
+
+    .hero-title .line-inner {
+      display: inline-block;
+      transform: translateY(105%);
+      animation: uncoverLine 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes uncoverLine {
+      to {
+        transform: translateY(0);
+      }
+    }
+
+    .hero-lead {
+      margin-top: 12px;
+      max-width: 560px;
+      font-size: 15px;
+      line-height: 24px;
+      color: var(--ink-lead);
+      opacity: 0;
+      animation: fadeIn 240ms ease 120ms forwards;
+    }
+
+    .hero-actions {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      animation: fadeIn 240ms ease 160ms forwards;
+    }
+
+    @keyframes fadeIn {
+      to {
+        opacity: 1;
+      }
+    }
+
+    .btn {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 120ms ease, transform 100ms ease;
+    }
+
+    .btn:hover {
+      opacity: 0.92;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--btn-primary-bg);
+      color: var(--btn-primary-ink);
+    }
+
+    .btn-blue {
+      background-color: var(--btn-blue-bg);
+      color: var(--btn-blue-ink);
+    }
+
+    .hero-install-bar {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: fit-content;
+      max-width: 100%;
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 8px;
+      padding: 8px 10px 8px 14px;
+      opacity: 0;
+      animation: fadeIn 240ms ease 200ms forwards;
+    }
+
+    .hero-install-code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--script-hi);
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+
+    .hero-install-code::-webkit-scrollbar {
+      display: none;
+    }
+
+    .copy-btn {
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border-copy);
+      background-color: var(--dock-row);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--ink-primary);
+      flex-shrink: 0;
+      transition: border-color 150ms ease, color 150ms ease;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--toggle-edge);
+      color: #ffffff;
+    }
+
+    /* Demo Video Frame */
+    .demo-frame {
+      margin-top: 28px;
+      width: 100%;
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-demo);
+      border-radius: 10px;
+      padding: 16px;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: settleVideo 420ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+    }
+
+    @keyframes settleVideo {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .demo-video {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      background-color: var(--bg-stage);
+      object-fit: contain;
+    }
+
+    /* Split Sections */
+    .split-section {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+      margin-top: 64px;
+    }
+
+    .prose-col {
+      max-width: 460px;
+    }
+
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--dock-label);
+      margin-bottom: 6px;
+    }
+
+    .section-heading {
+      font-family: 'Inter', sans-serif;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 400;
+      letter-spacing: -0.5px;
+      color: var(--ink-primary);
+    }
+
+    .section-heading .dim {
+      color: var(--ink-dim);
+    }
+
+    .section-desc {
+      margin-top: 12px;
+      font-size: 14px;
+      line-height: 22px;
+      color: var(--ink-desc);
+    }
+
+    .section-desc + .section-desc {
+      margin-top: 10px;
+    }
+
+    /* States List */
+    .states-list {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--dock-row-rule);
+    }
+
+    .state-row {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--dock-row-rule);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .state-glyph {
+      width: 14px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .state-glyph.needs-you {
+      color: #f0b429;
+      animation: blinkState 1.4s steps(2, start) infinite;
+    }
+
+    .state-glyph.done {
+      color: #48bb78;
+    }
+
+    .state-glyph.working {
+      color: #56b4e9;
+    }
+
+    .state-glyph.idle {
+      color: var(--ink-dim);
+    }
+
+    .state-glyph.error {
+      color: #e06c75;
+    }
+
+    @keyframes blinkState {
+      to {
+        opacity: 0.25;
+      }
+    }
+
+    .state-name {
+      color: var(--ink-primary);
+      min-width: 78px;
+    }
+
+    .state-note {
+      color: var(--ink-desc);
+    }
+
+    /* Dock Screenshot Panel */
+    .dock-shot-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--dock-frame);
+      border-radius: 10px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dock-shot-img {
+      width: 310px;
+      height: 398px;
+      max-width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      border: 1px solid var(--border-demo);
+    }
+
+    .dock-shot-caption {
+      margin-top: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--key-strip);
+      text-align: center;
+    }
+
+    /* Commands Panel */
+    .command-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 10px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .command-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .command-row {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--dock-row-rule);
+      display: grid;
+      grid-template-columns: 156px 1fr;
+      gap: 12px;
+      align-items: baseline;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .command-row:last-child {
+      border-bottom: none;
+    }
+
+    .cmd-name {
+      color: var(--ink-primary);
+    }
+
+    .cmd-effect {
+      color: var(--ink-desc);
+    }
+
+    .command-keys {
+      padding-top: 12px;
+      border-top: 1px solid var(--dock-row-rule);
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--key-strip);
+    }
+
+    /* Install Panel */
+    .install-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 10px;
+      padding: 20px;
+      position: relative;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 20px;
+      color: var(--script-text);
+    }
+
+    .install-panel .copy-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+    }
+
+    .script-lines {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .script-lines .script-line:first-child {
+      padding-right: 64px;
+    }
+
+    .script-line {
+      display: grid;
+      grid-template-columns: 24px 1fr;
+      gap: 14px;
+      align-items: baseline;
+    }
+
+    .line-num {
+      color: var(--script-num);
+      user-select: none;
+    }
+
+    .line-code {
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+
+    .line-code::-webkit-scrollbar {
+      display: none;
+    }
+
+    .script-line.highlighted .line-code {
+      color: var(--script-hi);
+    }
+
+    /* GitHub Call */
+    .github-call {
+      margin-top: 76px;
+      margin-bottom: 56px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .github-heading {
+      font-family: 'Inter', sans-serif;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 400;
+      letter-spacing: -0.5px;
+      color: var(--ink-primary);
+    }
+
+    .github-line {
+      margin-top: 10px;
+      font-size: 14px;
+      line-height: 21px;
+      color: var(--github-line);
+    }
+
+    .github-call .btn-blue {
+      margin-top: 20px;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--rule-footer);
+      padding: 24px 0;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--ink-legal);
+    }
+
+    .footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink-primary);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .footer-links a {
+      transition: color 120ms ease;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    /* Responsive */
+    @media (max-width: 820px) {
+      .hero-title {
+        font-size: 32px;
+        line-height: 40px;
+      }
+
+      .split-section {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        margin-top: 48px;
+      }
+
+      .prose-col {
+        max-width: none;
+      }
+
+      .command-row {
+        grid-template-columns: 1fr;
+        gap: 2px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .container {
+        padding: 0 16px;
+      }
+
+      .hero {
+        padding-top: 36px;
+      }
+
+      .hero-title {
+        font-size: 28px;
+        line-height: 34px;
+      }
+
+      .demo-frame {
+        padding: 10px;
+      }
+
+      .header-nav {
+        gap: 16px;
+      }
+
+      .script-lines {
+        padding-right: 0;
+        padding-top: 34px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        transition-duration: 0.01ms !important;
+      }
+
+      .hero-title .line-inner,
+      .hero-lead,
+      .hero-actions,
+      .hero-install-bar,
+      .demo-frame {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand-link">
+        <img src="images/rex-icon.png" alt="Rex app icon" class="brand-icon" width="22" height="22" />
+        <span class="wordmark">rex-agents</span>
+      </a>
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#dock">States</a>
+        <a href="#commands">Commands</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/7shantanu7/rex-agents" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1 class="hero-title">
+        <span class="line-mask"><span class="line-inner">Which Claude Code session needs you?</span></span>
+      </h1>
+      <p class="hero-lead">A live list of every Claude Code session you run in Rex, on your Mac and every remote host over SSH. Press Enter, a number key, or click a line to jump straight to that session.</p>
+
+      <div class="hero-actions">
+        <a href="https://github.com/7shantanu7/rex-agents" target="_blank" rel="noopener noreferrer" class="btn btn-blue">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+          </svg>
+          <span>Star on GitHub</span>
+        </a>
+        <a href="#install" class="btn btn-primary">Install</a>
+      </div>
+
+      <div class="hero-install-bar">
+        <code class="hero-install-code">git clone https://github.com/7shantanu7/rex-agents.git &amp;&amp; cd rex-agents &amp;&amp; sh install.sh</code>
+        <button type="button" class="copy-btn" data-copy>copy</button>
+      </div>
+
+      <div class="demo-frame">
+        <video class="demo-video" src="media/demo.mp4" poster="media/poster.png" width="2552" height="1600" autoplay muted loop playsinline aria-label="Screen recording of four Claude Code sessions in Rex with the live agents list docked on the right"></video>
+      </div>
+    </section>
+
+    <section class="split-section" id="dock">
+      <div class="prose-col">
+        <p class="eyebrow">mission dock</p>
+        <h2 class="section-heading"><span class="dim">See what is waiting,</span> without switching panes</h2>
+        <p class="section-desc"><code>mission dock</code> puts the live list as a narrow column in every Rex tab. Press <code>Cmd+Shift+M</code> to open a picker anywhere in Rex.</p>
+        <p class="section-desc">Each session shows why it is waiting, for example "question: Should this roll out to staging first?".</p>
+
+        <div class="states-list" aria-label="Session states">
+          <div class="state-row">
+            <span class="state-glyph needs-you" aria-hidden="true">▲</span>
+            <span class="state-name">needs you</span>
+            <span class="state-note">blinks when a session is waiting for input</span>
+          </div>
+          <div class="state-row">
+            <span class="state-glyph done" aria-hidden="true">✔</span>
+            <span class="state-name">done</span>
+            <span class="state-note">finished and ready for review</span>
+          </div>
+          <div class="state-row">
+            <span class="state-glyph working" aria-hidden="true">●</span>
+            <span class="state-name">working</span>
+            <span class="state-note">actively running</span>
+          </div>
+          <div class="state-row">
+            <span class="state-glyph idle" aria-hidden="true">○</span>
+            <span class="state-name">idle</span>
+            <span class="state-note">open and inactive</span>
+          </div>
+          <div class="state-row">
+            <span class="state-glyph error" aria-hidden="true">✖</span>
+            <span class="state-name">error</span>
+            <span class="state-note">stopped with an error</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-shot-panel">
+        <img src="media/list-needs-you.png" alt="Screenshot of the rex-agents list column showing one session asking a question, two done, and three working" class="dock-shot-img" width="310" height="398" />
+        <p class="dock-shot-caption">One session asking a question (▲), two done, three working.</p>
+      </div>
+    </section>
+
+    <section class="split-section" id="commands">
+      <div class="prose-col">
+        <p class="eyebrow">mission</p>
+        <h2 class="section-heading"><span class="dim">Jump, filter,</span> and peek</h2>
+        <p class="section-desc">The command is <code>mission</code>. Jump to the next session waiting for you, filter by topic or project, or peek at a session's screen before switching.</p>
+        <p class="section-desc">Customize colors, title, compact mode, and which hosts to show with <code>mission config init</code>.</p>
+      </div>
+
+      <div class="command-panel">
+        <div class="command-list">
+          <div class="command-row">
+            <span class="cmd-name">mission dock</span>
+            <span class="cmd-effect">puts the live list as a narrow column in every Rex tab</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">Cmd+Shift+M</span>
+            <span class="cmd-effect">opens a picker anywhere in Rex</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission next</span>
+            <span class="cmd-effect">jumps to the next session waiting for you</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission go NAME</span>
+            <span class="cmd-effect">jumps by topic or project</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">/</span>
+            <span class="cmd-effect">filter sessions in the list</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">p</span>
+            <span class="cmd-effect">peek at a session's screen</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission config init</span>
+            <span class="cmd-effect">settings for colors, title, compact mode, and hosts</span>
+          </div>
+          <div class="command-row">
+            <span class="cmd-name">mission doctor</span>
+            <span class="cmd-effect">checks the setup</span>
+          </div>
+        </div>
+        <div class="command-keys">enter / 1-9 / click jump · / filter · p peek · Cmd+Shift+M picker</div>
+      </div>
+    </section>
+
+    <section class="split-section" id="install">
+      <div class="prose-col">
+        <p class="eyebrow">install</p>
+        <h2 class="section-heading"><span class="dim">One Go binary.</span> Light by design.</h2>
+        <p class="section-desc">Works across machines: local server plus every host in <code>rex hosts</code>, using one SSH connection per host.</p>
+        <p class="section-desc">Uses about 5 MB per open list and about 0.25% of one CPU core. All open lists share one feed. Needs Go 1.26 to build.</p>
+      </div>
+
+      <div class="install-panel">
+        <button type="button" class="copy-btn" data-copy>copy</button>
+        <div class="script-lines">
+          <div class="script-line"><span class="line-num">1</span><span class="line-code"># Build and install (requires Go 1.26)</span></div>
+          <div class="script-line highlighted"><span class="line-num">2</span><span class="line-code">git clone https://github.com/7shantanu7/rex-agents.git</span></div>
+          <div class="script-line highlighted"><span class="line-num">3</span><span class="line-code">cd rex-agents</span></div>
+          <div class="script-line highlighted"><span class="line-num">4</span><span class="line-code">sh install.sh</span></div>
+          <div class="script-line"><span class="line-num">5</span><span class="line-code"></span></div>
+          <div class="script-line"><span class="line-num">6</span><span class="line-code"># Open Rex and dock the live list</span></div>
+          <div class="script-line highlighted"><span class="line-num">7</span><span class="line-code">mission dock</span></div>
+          <div class="script-line"><span class="line-num">8</span><span class="line-code"></span></div>
+          <div class="script-line"><span class="line-num">9</span><span class="line-code"># Verify your setup</span></div>
+          <div class="script-line"><span class="line-num">10</span><span class="line-code">mission doctor</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="github-call">
+      <h2 class="github-heading">rex-agents is open source</h2>
+      <p class="github-line">Star it on GitHub, inspect the code, or open an issue.</p>
+      <a href="https://github.com/7shantanu7/rex-agents" target="_blank" rel="noopener noreferrer" class="btn btn-blue">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+        </svg>
+        <span>Star on GitHub</span>
+      </a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">
+        <img src="images/rex-icon.png" alt="Rex app icon" class="brand-icon" width="18" height="18" />
+        <span>rex-agents</span>
+      </span>
+      <div class="footer-links">
+        <a href="https://github.com/7shantanu7/rex-agents" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#commands">Commands</a>
+        <a href="#install">Install</a>
+        <a href="#">Back to top ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var installCmd = 'git clone https://github.com/7shantanu7/rex-agents.git && cd rex-agents && sh install.sh';
+      document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(installCmd).catch(function () {});
+          }
+          btn.textContent = 'copied';
+          setTimeout(function () {
+            btn.textContent = 'copy';
+          }, 1200);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
