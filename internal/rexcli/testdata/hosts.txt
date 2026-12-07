@@ -1,2 +1,0 @@
-LABEL          ENDPOINTS                  SOURCE
-Oracle_Server  ssh://user@203.0.113.10  stored

@@ -122,15 +122,13 @@ sh ~/.local/share/rex-mission-control/uninstall.sh
 
 This puts `init.lua` back exactly as it was.
 
-## Develop
+## Build
 
 ```sh
-make check     # gofmt, go vet, tests with the race detector, install round trip
-make install   # build and install into ~/.local/bin
-make release   # macOS binaries for Apple silicon and Intel in dist/, with SHA256SUMS
+go build -o mission ./cmd/mission
 ```
 
-`mission version` prints the release version, or the commit a dev build came from. `AGENTS.md` describes the code for coding agents.
+`mission version` prints the version, or the commit a build came from.
 
 Tested with Rex 1.0.2-preview.1 and Claude Code 2.1 on macOS.
 
