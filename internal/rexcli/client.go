@@ -146,11 +146,12 @@ func Hosts(ctx context.Context, r Runner) ([]string, error) {
 	return hosts, sc.Err()
 }
 
-// Foreground returns the name of the terminal's foreground process right now.
-func (c Client) Foreground(ctx context.Context, blockID string) (string, error) {
+// Foreground returns the name and working folder of the terminal's
+// foreground process right now.
+func (c Client) Foreground(ctx context.Context, blockID string) (name, cwd string, err error) {
 	var v struct {
 		Foreground owner `json:"foreground"`
 	}
-	err := c.json(ctx, &v, "block", "call", "-b", blockID, "process")
-	return v.Foreground.Name, err
+	err = c.json(ctx, &v, "block", "call", "-b", blockID, "process")
+	return v.Foreground.Name, v.Foreground.Cwd, err
 }

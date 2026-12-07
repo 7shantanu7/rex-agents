@@ -81,13 +81,16 @@ func collectBlock(ctx context.Context, c rexcli.Client, sessionID string, b rexc
 	if err != nil || len(recs) == 0 {
 		return nil
 	}
-	fg, _ := c.Foreground(ctx, b.ID)
+	fg, fgDir, _ := c.Foreground(ctx, b.ID)
 	state, kind, msg, since, ok := model.FromRecords(recs, fg)
 	if !ok {
 		return nil
 	}
 	title, _, _ := c.Title(ctx, b.ID)
 	dir, _ := c.Pwd(ctx, b.ID)
+	if dir == "" {
+		dir = fgDir // claude started directly in the pane, with no shell to report the folder
+	}
 	return &model.Session{
 		Host: c.Host, SessionID: sessionID, WindowID: b.WindowID, BlockID: b.ID,
 		State: state, Kind: kind, Msg: msg, Topic: title, Dir: dir,

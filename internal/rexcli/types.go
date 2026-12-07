@@ -40,6 +40,7 @@ type ClientInfo struct {
 type owner struct {
 	PID  int    `json:"pid"`
 	Name string `json:"name"`
+	Cwd  string `json:"cwd"`
 }
 
 type rawStatus struct {

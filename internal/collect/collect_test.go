@@ -91,3 +91,18 @@ func TestCollectOneReturnsAllSessionIDs(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 }
+
+// A pane that runs claude directly (not from a shell) reports no folder of its
+// own; the folder comes from the claude process instead.
+func TestCollectHostFallsBackToProcessFolder(t *testing.T) {
+	f := hostFake()
+	f.Responses["block call -b block:C pwd"] = []byte(`{}`)
+	f.Responses["block call -b block:C process"] = []byte(`{"foreground":{"pid":1,"name":"claude.exe","cwd":"/srv/nowhere/api"}}`)
+	got, err := CollectHost(context.Background(), rexcli.Client{R: f})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if got[0].Dir != "/srv/nowhere/api" || got[0].Project != "api" {
+		t.Fatalf("got dir %q project %q", got[0].Dir, got[0].Project)
+	}
+}

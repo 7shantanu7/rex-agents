@@ -154,8 +154,8 @@ func TestFakeRunnerUnknownCallErrors(t *testing.T) {
 
 func TestForeground(t *testing.T) {
 	f := &FakeRunner{Responses: map[string][]byte{"block call -b " + blk + " process": fixture(t, "process.json")}}
-	got, err := local(f).Foreground(context.Background(), blk)
-	if err != nil || got != "claude.exe" {
-		t.Fatalf("got %q %v", got, err)
+	got, cwd, err := local(f).Foreground(context.Background(), blk)
+	if err != nil || got != "claude.exe" || cwd != "/Users/shantanu" {
+		t.Fatalf("got %q %q %v", got, cwd, err)
 	}
 }
