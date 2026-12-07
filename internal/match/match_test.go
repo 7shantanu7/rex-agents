@@ -52,3 +52,19 @@ func TestFindNoMatch(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// Two sessions with the same default title must still be told apart.
+func TestFindAmbiguousShowsShortIDsThatMatch(t *testing.T) {
+	same := []model.Session{
+		{BlockID: "block:01a24db3-ba9b-7df8-9dc7-fa2693338d4c", Project: "api", Topic: "Claude Code"},
+		{BlockID: "block:01a24db3-ba9b-7df8-9dc7-0000aaaa1111", Project: "api", Topic: "Claude Code"},
+	}
+	_, err := Find(same, "claude")
+	if err == nil || !strings.Contains(err.Error(), "2693338d4c") || !strings.Contains(err.Error(), "0000aaaa1111") {
+		t.Fatalf("message lacks ids: %v", err)
+	}
+	got, err := Find(same, "aaaa1111")
+	if err != nil || got.BlockID != same[1].BlockID {
+		t.Fatalf("short id did not match: %+v %v", got, err)
+	}
+}

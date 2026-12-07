@@ -21,18 +21,30 @@ func (e *AmbiguousError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%q matches %d sessions; be more specific:", e.Name, len(e.Matches))
 	for _, s := range e.Matches {
-		fmt.Fprintf(&b, "\n  %s/%s: %s", s.HostName(), s.Project, s.Topic)
+		fmt.Fprintf(&b, "\n  %s  %s/%s: %s", ShortID(s.BlockID), s.HostName(), s.Project, s.Topic)
 	}
 	return b.String()
 }
 
-// Find matches, in order: an exact block or session id, then a
+// ShortID is the last 12 characters of a block id, enough to tell panes
+// apart and short enough to type.
+func ShortID(blockID string) string {
+	if len(blockID) <= 12 {
+		return blockID
+	}
+	return blockID[len(blockID)-12:]
+}
+
+// Find matches, in order: an exact block or session id, or the end of a
+// block id (6 characters or more, as ShortID prints), then a
 // case-insensitive substring of the topic, then of the project.
 // It never guesses: more than one match at a level is an error.
 func Find(all []model.Session, name string) (model.Session, error) {
 	low := strings.ToLower(name)
 	levels := []func(model.Session) bool{
-		func(s model.Session) bool { return s.BlockID == name || s.SessionID == name },
+		func(s model.Session) bool {
+			return s.BlockID == name || s.SessionID == name || (len(name) >= 6 && strings.HasSuffix(s.BlockID, name))
+		},
 		func(s model.Session) bool { return strings.Contains(strings.ToLower(s.Topic), low) },
 		func(s model.Session) bool { return strings.Contains(strings.ToLower(s.Project), low) },
 	}
