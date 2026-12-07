@@ -6,10 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"rex-mission-control/internal/collect"
 	"rex-mission-control/internal/jump"
+	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/match"
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -33,6 +37,7 @@ var (
 	jsonOut = flag.Bool("json", false, "print JSON")
 	timeout = flag.Duration("timeout", 5*time.Second, "time limit per host")
 	client  = flag.String("client", "", "Rex app client id to jump with")
+	pick    = flag.Bool("pick", false, "with watch: exit after one jump")
 )
 
 func main() {
@@ -49,6 +54,14 @@ func main() {
 			return
 		}
 		ui.RenderTable(os.Stdout, res, time.Now())
+	case "watch":
+		home, _ := os.UserHomeDir()
+		app := ui.NewApp(ctx, ui.AppConfig{
+			Runner: r, Streamer: live.ExecStreamer{}, Timeout: *timeout, Client: *client, Pick: *pick,
+			AlertPath: filepath.Join(home, ".config", "rex-mission-control", "alert"),
+		})
+		_, err := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		exitOn(err)
 	case "go", "show":
 		s := find(ctx, r, flag.Arg(1))
 		if cmd == "go" {
