@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -107,5 +108,22 @@ func TestProjectNameGitRoot(t *testing.T) {
 	}
 	if got := ProjectName("/srv/app/web", false); got != "web" {
 		t.Fatalf("remote got %q", got)
+	}
+}
+
+func TestStateRoundTripsThroughJSON(t *testing.T) {
+	for st := Blocked; st <= Error; st++ {
+		b, err := json.Marshal(Session{State: st})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back Session
+		if err := json.Unmarshal(b, &back); err != nil || back.State != st {
+			t.Fatalf("%v -> %s -> %v (%v)", st, b, back.State, err)
+		}
+	}
+	var s Session
+	if err := json.Unmarshal([]byte(`{"state":"sleeping"}`), &s); err == nil {
+		t.Fatal("unknown state accepted")
 	}
 }

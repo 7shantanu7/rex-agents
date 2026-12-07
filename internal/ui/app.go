@@ -20,49 +20,47 @@ import (
 
 // AppConfig is what `mission watch` needs.
 type AppConfig struct {
-	Runner       rexcli.Runner
-	Streamer     live.Streamer
-	Timeout      time.Duration
-	Client       string // --client override for jumps
-	Pick         bool   // exit after one jump
+	// Source sends every host result until ctx ends, then closes: the hub,
+	// which runs the feeds or follows the list that does.
+	Source       func(ctx context.Context) <-chan collect.HostResult
+	Runner       rexcli.Runner // for jumps
+	Client       string        // --client override for jumps
+	Pick         bool          // exit after one jump
 	AlertPath    string
 	Settings     config.Config // zero value means the defaults
 	SettingsPath string        // where r re-reads the settings from; "" never re-reads
 }
 
 type (
-	allMsg   []collect.HostResult
-	hostMsg  collect.HostResult
-	sigMsg   live.Signal
-	tickMsg  struct{}
-	blinkMsg struct{}
-	jumpMsg  struct{ err error }
+	resultMsg collect.HostResult
+	sourceEnd struct{}
+	clockMsg  struct{}
+	blinkMsg  struct{}
+	jumpMsg   struct{ err error }
 )
 
 // App is the Bubble Tea model behind `mission watch`.
 type App struct {
 	cfg      AppConfig
 	ctx      context.Context
-	results  map[string]collect.HostResult
-	follows  map[string]bool // hosts whose events are being followed
-	sigs     chan live.Signal
+	cancel   context.CancelFunc
+	results  <-chan collect.HostResult
+	ended    chan struct{} // closed when the source has stopped (its rex processes are gone)
+	endOnce  sync.Once
+	hosts    map[string]collect.HostResult
 	alerter  *live.Alerter
 	sessions []model.Session
 	offline  map[string]error
 	cursor   int
 	selKey   string // the selected session; the cursor follows it when rows reorder
-	loaded   bool   // the first full collect has finished
+	top      int    // the first list line shown, so the selected card stays in view
+	loaded   bool   // the first result has arrived
 	width    int
 	height   int
 	status   string
 
 	blinking bool // the blink timer is running: some session needs you
 	blinkOff bool // the ▲ marks are hidden this phase
-
-	collecting map[string]bool // a collect of this host is running
-	dirty      map[string]bool // something changed on this host during that collect
-	forwarders sync.WaitGroup
-	cancel     context.CancelFunc
 }
 
 func NewApp(ctx context.Context, cfg AppConfig) *App {
@@ -71,48 +69,32 @@ func NewApp(ctx context.Context, cfg AppConfig) *App {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &App{
-		cfg: cfg, ctx: ctx, cancel: cancel,
-		collecting: map[string]bool{}, dirty: map[string]bool{},
-		results: map[string]collect.HostResult{}, follows: map[string]bool{},
-		sigs: make(chan live.Signal, 64), alerter: live.NewAlerter(cfg.AlertPath),
-		offline: map[string]error{}, width: 80,
+		cfg: cfg, ctx: ctx, cancel: cancel, ended: make(chan struct{}),
+		hosts: map[string]collect.HostResult{}, offline: map[string]error{},
+		alerter: live.NewAlerter(cfg.AlertPath), width: 80,
 	}
 }
 
 func (a *App) Init() tea.Cmd {
-	return tea.Batch(a.collectAll(), a.listen(), a.tick())
+	a.results = a.cfg.Source(a.ctx)
+	return tea.Batch(a.next(), a.clock())
 }
 
-func (a *App) collectAll() tea.Cmd {
+// next waits for the source's next result.
+func (a *App) next() tea.Cmd {
 	return func() tea.Msg {
-		return allMsg(collect.CollectAll(a.ctx, a.cfg.Runner, a.cfg.Timeout, a.cfg.Settings.KeepHost))
-	}
-}
-
-func (a *App) collectHost(h string) tea.Cmd {
-	return func() tea.Msg { return hostMsg(collect.CollectOne(a.ctx, a.cfg.Runner, h, a.cfg.Timeout)) }
-}
-
-// startCollect runs at most one collect per host: a change that arrives
-// during one marks the host dirty, and one more collect follows it.
-func (a *App) startCollect(h string) tea.Cmd {
-	if a.collecting[h] {
-		a.dirty[h] = true
-		return nil
-	}
-	a.collecting[h], a.dirty[h] = true, false
-	return a.collectHost(h)
-}
-
-func (a *App) listen() tea.Cmd {
-	return func() tea.Msg {
-		select {
-		case s := <-a.sigs:
-			return sigMsg(s)
-		case <-a.ctx.Done():
-			return nil
+		r, ok := <-a.results
+		if !ok {
+			a.endOnce.Do(func() { close(a.ended) })
+			return sourceEnd{}
 		}
+		return resultMsg(r)
 	}
+}
+
+// clock redraws now and then so ages stay current (they change by the minute).
+func (a *App) clock() tea.Cmd {
+	return tea.Tick(30*time.Second, func(time.Time) tea.Msg { return clockMsg{} })
 }
 
 // blinkTick waits one blink phase (list.blink_ms).
@@ -139,31 +121,19 @@ func (a *App) startBlink() tea.Cmd {
 	return a.blinkTick()
 }
 
-func (a *App) tick() tea.Cmd {
-	return tea.Tick(a.cfg.Settings.Refresh(), func(time.Time) tea.Msg { return tickMsg{} })
-}
-
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
-	case allMsg:
-		a.loaded = true
-		for _, r := range m {
-			a.store(r)
-		}
-		a.rebuild()
-		return a, a.startBlink()
-	case hostMsg:
+	case resultMsg:
 		a.loaded = true
 		a.store(collect.HostResult(m))
 		a.rebuild()
-		a.collecting[m.Host] = false
-		cmds := []tea.Cmd{a.startBlink()}
-		if a.dirty[m.Host] {
-			cmds = append(cmds, a.startCollect(m.Host))
-		}
-		return a, tea.Batch(cmds...)
+		return a, tea.Batch(a.next(), a.startBlink())
+	case sourceEnd:
+		return a, nil
+	case clockMsg:
+		return a, a.clock()
 	case blinkMsg:
 		if !a.needsYou() {
 			a.blinking, a.blinkOff = false, false
@@ -171,17 +141,6 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.blinkOff = !a.blinkOff
 		return a, a.blinkTick()
-	case sigMsg:
-		cmds := []tea.Cmd{a.listen()}
-		if m.Down {
-			a.offline[hostLabel(m.Host)] = m.Err
-		}
-		if m.Changed {
-			cmds = append(cmds, a.startCollect(m.Host))
-		}
-		return a, tea.Batch(cmds...)
-	case tickMsg:
-		return a, tea.Batch(a.collectAll(), a.tick())
 	case jumpMsg:
 		if m.err != nil {
 			a.status = firstLine(m.err.Error())
@@ -217,7 +176,8 @@ func (a *App) key(k string) tea.Cmd {
 		return a.jumpTo(a.cursor)
 	case "r":
 		a.reloadSettings()
-		return tea.Batch(a.collectAll(), a.startBlink())
+		a.rebuild()
+		return a.startBlink()
 	default:
 		if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 			return a.jumpTo(int(k[0] - '1'))
@@ -235,41 +195,24 @@ func (a *App) jumpTo(i int) tea.Cmd {
 	return func() tea.Msg { return jumpMsg{jump.Go(a.ctx, a.cfg.Runner, s, a.cfg.Client)} }
 }
 
-// store keeps a host's result and starts following the host's events the
-// first time it is seen. One stream covers every session on the host, so new
-// or closed sessions need no restart. It runs no rex commands itself.
-func (a *App) store(r collect.HostResult) {
-	a.results[r.Host] = r
-	if r.Err != nil {
-		a.offline[hostLabel(r.Host)] = r.Err
-	} else {
-		delete(a.offline, hostLabel(r.Host))
-	}
-	if a.follows[r.Host] {
-		return
-	}
-	a.follows[r.Host] = true
-	ch := live.Follow(a.ctx, a.cfg.Streamer, r.Host, live.Options{})
-	a.forwarders.Add(1)
-	go func() {
-		defer a.forwarders.Done()
-		for s := range ch { // ends when Follow closes ch after a.ctx is cancelled
-			select {
-			case a.sigs <- s:
-			case <-a.ctx.Done():
-			}
-		}
-	}()
-}
+// store keeps a host's latest result. A result with an error marks the host
+// offline and clears its sessions, which can't be trusted any more.
+func (a *App) store(r collect.HostResult) { a.hosts[r.Host] = r }
 
-// Shutdown stops every event follower and waits (up to 3s) for their rex
-// processes to exit, so quitting leaves nothing running.
+// Shutdown stops the source and waits (up to 3s) for its rex processes to
+// exit, so quitting leaves nothing running.
 func (a *App) Shutdown() {
 	a.cancel()
-	done := make(chan struct{})
-	go func() { a.forwarders.Wait(); close(done) }()
+	if a.results == nil {
+		return
+	}
+	go func() { // drain, so the source can finish and close
+		for range a.results {
+		}
+		a.endOnce.Do(func() { close(a.ended) })
+	}()
 	select {
-	case <-done:
+	case <-a.ended:
 	case <-time.After(3 * time.Second):
 	}
 }
@@ -284,8 +227,15 @@ func (a *App) moveTo(i int) {
 
 func (a *App) rebuild() {
 	var all []collect.HostResult
-	for _, r := range a.results {
+	a.offline = map[string]error{}
+	for h, r := range a.hosts {
+		if !a.cfg.Settings.KeepHost(h) {
+			continue
+		}
 		all = append(all, r)
+		if r.Err != nil {
+			a.offline[hostLabel(h)] = r.Err
+		}
 	}
 	a.sessions = collect.Flatten(all)
 	a.alerter.Observe(a.sessions) // alerts still fire for sessions the list hides
@@ -313,7 +263,7 @@ const headerRows = 2
 // sessionAt maps a screen row to the index of the session drawn there, or -1.
 func (a *App) sessionAt(y int) int {
 	_, idx := RenderLinesOpts(a.sessions, a.offline, a.width, a.cursor, a.listOpts())
-	row := y - headerRows
+	row := y - headerRows + a.top
 	if row < 0 || row >= len(idx) || idx[row] == "" {
 		return -1
 	}
@@ -356,18 +306,45 @@ func (a *App) View() string {
 	if !a.loaded {
 		return strings.Join(append(head, dim.Render(runewidthTruncate("  Loading…", a.width))), "\n")
 	}
-	lines, _ := RenderLinesOpts(a.sessions, a.offline, a.width, a.cursor, opts)
+	lines, idx := RenderLinesOpts(a.sessions, a.offline, a.width, a.cursor, opts)
 	if a.status != "" {
 		lines = append(lines, "")
 		for _, l := range wrap(a.status, a.width-2) {
 			lines = append(lines, dim.Render("  "+l))
 		}
 	}
-	// Keep the header and the top rows (needs you comes first); drop the rest.
+	// Show the rows that fit, scrolled so the selected card stays in view.
 	if room := a.height - headerRows; a.height > 0 && len(lines) > room {
-		lines = lines[:max(room, 0)]
+		room = max(room, 0)
+		a.scrollTo(idx, room)
+		lines = lines[a.top:min(a.top+room, len(lines))]
+	} else {
+		a.top = 0
 	}
 	return strings.Join(append(head, lines...), "\n")
+}
+
+// scrollTo moves the view (a.top) the least needed for every line of the
+// selected card to be among the room lines shown.
+func (a *App) scrollTo(idx []string, room int) {
+	first, last := -1, -1
+	for i, k := range idx {
+		if k == a.selKey && k != "" {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first >= 0 {
+		if first < a.top {
+			a.top = first
+		}
+		if last >= a.top+room {
+			a.top = last - room + 1
+		}
+	}
+	a.top = min(max(a.top, 0), max(len(idx)-room, 0))
 }
 
 func firstLine(s string) string {

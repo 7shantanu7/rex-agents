@@ -5,6 +5,9 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
@@ -23,21 +26,27 @@ func collectHost(ctx context.Context, c rexcli.Client) ([]model.Session, []strin
 	if err != nil {
 		return nil, nil, err
 	}
-	ids := make([]string, 0, len(snap))
-	var out []model.Session
+	r := FromSnapshot(c.Host, snap)
+	return r.Sessions, r.SessionIDs, nil
+}
+
+// FromSnapshot turns one host's snapshot (from a one-shot read or a feed line)
+// into its result: the Claude Code sessions and every Rex session id, sorted.
+func FromSnapshot(host string, snap []rexcli.SnapSession) HostResult {
+	r := HostResult{Host: host, SessionIDs: make([]string, 0, len(snap))}
 	for _, s := range snap {
-		ids = append(ids, s.ID)
+		r.SessionIDs = append(r.SessionIDs, s.ID)
 		for _, b := range s.Blocks {
 			if !strings.HasPrefix(b.Block.Flavor, "com.superlogical.terminal") {
 				continue
 			}
-			if ss := fromSnap(c.Host, s.ID, b); ss != nil {
-				out = append(out, *ss)
+			if ss := fromSnap(host, s.ID, b); ss != nil {
+				r.Sessions = append(r.Sessions, *ss)
 			}
 		}
 	}
-	sort.Strings(ids)
-	return out, ids, nil
+	sort.Strings(r.SessionIDs)
+	return r
 }
 
 // fromSnap returns the pane's session, or nil when it isn't Claude Code.
@@ -55,7 +64,20 @@ func fromSnap(host, sessionID string, b rexcli.SnapBlock) *model.Session {
 	}
 	return &model.Session{
 		Host: host, SessionID: sessionID, WindowID: b.Block.WindowID, BlockID: b.Block.ID,
-		State: state, Kind: kind, Msg: msg, Topic: b.Title, Dir: dir,
+		State: state, Kind: kind, Msg: clean(msg), Topic: clean(b.Title), Dir: dir,
 		Project: model.ProjectName(dir, host == ""), Since: since,
 	}
+}
+
+// clean makes a title safe to draw: escape codes go, control characters and
+// line breaks become spaces, and runs of spaces become one.
+func clean(s string) string {
+	s = ansi.Strip(s)
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }

@@ -5,11 +5,32 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/url"
 )
 
-//go:embed snapshot.lua
-var snapshotScript string
+var (
+	//go:embed snapshot.lua
+	snapshotLib string
+	//go:embed snapshot_once.lua
+	snapshotOnce string
+	//go:embed feed.lua
+	feedLoop string
+
+	snapshotScript = snapshotLib + "\n" + snapshotOnce
+	feedScript     = snapshotLib + "\n" + feedLoop
+)
+
+// FeedArgs are the rex arguments that run the feed on a host ("" is local):
+// a snapshot line now, and another each time something changes.
+func FeedArgs(host string) []string {
+	args := []string{"do", "-e", feedScript, "--all"}
+	if host != "" {
+		args = append([]string{"-S", host}, args...)
+	}
+	return args
+}
 
 // SnapBlock is one terminal pane as the snapshot script read it.
 type SnapBlock struct {
@@ -29,26 +50,42 @@ type SnapSession struct {
 
 // Snapshot reads every session and terminal pane on the server in one rex call.
 func (c Client) Snapshot(ctx context.Context) ([]SnapSession, error) {
-	var v struct {
-		Sessions jsonList[struct {
-			ID     string `json:"session_id"`
-			Blocks jsonList[struct {
-				BlockInfo
-				Status  *rawStatus `json:"program_status"`
-				Process *struct {
-					Foreground owner `json:"foreground"`
-				} `json:"process"`
-				Title *struct {
-					Title string `json:"title"`
-				} `json:"title"`
-				Pwd *struct {
-					Pwd string `json:"pwd"`
-				} `json:"pwd"`
-			}] `json:"blocks"`
-		}] `json:"sessions"`
-	}
-	if err := c.json(ctx, &v, "do", "-e", snapshotScript, "--json"); err != nil {
+	out, err := c.run(ctx, "do", "-e", snapshotScript, "--json")
+	if err != nil {
 		return nil, err
+	}
+	return ParseSnapshot(out)
+}
+
+type rawSnap struct {
+	Error    string `json:"error"`
+	Sessions jsonList[struct {
+		ID     string `json:"session_id"`
+		Blocks jsonList[struct {
+			BlockInfo
+			Status  *rawStatus `json:"program_status"`
+			Process *struct {
+				Foreground owner `json:"foreground"`
+			} `json:"process"`
+			Title *struct {
+				Title string `json:"title"`
+			} `json:"title"`
+			Pwd *struct {
+				Pwd string `json:"pwd"`
+			} `json:"pwd"`
+		}] `json:"blocks"`
+	}] `json:"sessions"`
+}
+
+// ParseSnapshot decodes one snapshot (the one-shot output or one feed line).
+// A script that failed reports {"error": ...}, returned as an error.
+func ParseSnapshot(b []byte) ([]SnapSession, error) {
+	var v rawSnap
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil, fmt.Errorf("bad snapshot from rex: %w", err)
+	}
+	if v.Error != "" {
+		return nil, errors.New(v.Error)
 	}
 	out := make([]SnapSession, 0, len(v.Sessions))
 	for _, s := range v.Sessions {

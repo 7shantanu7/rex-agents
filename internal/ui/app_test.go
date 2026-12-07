@@ -2,11 +2,11 @@ package ui
 
 import (
 	"context"
-	"io"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,28 +16,27 @@ import (
 
 	"rex-mission-control/internal/collect"
 	"rex-mission-control/internal/config"
-	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/model"
 	"rex-mission-control/internal/rexcli"
 )
 
-type idleStreamer struct{}
-
-func (idleStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
+// quietSource sends nothing until ctx ends; tests feed results with Update.
+func quietSource(ctx context.Context) <-chan collect.HostResult {
+	ch := make(chan collect.HostResult)
+	go func() { <-ctx.Done(); close(ch) }()
+	return ch
 }
 
 func newTestApp(t *testing.T) (*App, *rexcli.FakeRunner) {
 	f := &rexcli.FakeRunner{}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	a := NewApp(ctx, AppConfig{Runner: f, Streamer: idleStreamer{}, Timeout: time.Second, AlertPath: "/nonexistent"})
+	a := NewApp(ctx, AppConfig{Source: quietSource, Runner: f, AlertPath: "/nonexistent"})
 	return a, f
 }
 
-func host(h string, ids []string, ss ...model.Session) hostMsg {
-	return hostMsg(collect.HostResult{Host: h, SessionIDs: ids, Sessions: ss})
+func host(h string, ids []string, ss ...model.Session) resultMsg {
+	return resultMsg(collect.HostResult{Host: h, SessionIDs: ids, Sessions: ss})
 }
 
 // Storing a result must not run rex: Update runs on the UI goroutine.
@@ -49,24 +48,54 @@ func TestStoreDoesNotCallRex(t *testing.T) {
 	}
 }
 
-func TestOneCollectPerHostAtATime(t *testing.T) {
+// A host that fails shows as offline and its old sessions go; when it comes
+// back, the offline line goes.
+func TestHostErrorThenRecovery(t *testing.T) {
 	a, _ := newTestApp(t)
-	_, cmd1 := a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
-	if cmd1 == nil || !a.collecting["h"] {
-		t.Fatal("first change did not start a collect")
+	a.Update(host("Oracle_Server", nil, model.Session{Host: "Oracle_Server", BlockID: "r", State: model.Done, Topic: "x"}))
+	a.Update(resultMsg(collect.HostResult{Host: "Oracle_Server", Err: errors.New("ssh: refused")}))
+	if len(a.sessions) != 0 || a.offline["Oracle_Server"] == nil {
+		t.Fatalf("sessions %+v offline %v", a.sessions, a.offline)
 	}
-	a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
-	a.Update(sigMsg(live.Signal{Host: "h", Changed: true}))
-	if !a.dirty["h"] {
-		t.Fatal("changes during a collect were not remembered")
+	a.Update(host("Oracle_Server", nil, model.Session{Host: "Oracle_Server", BlockID: "r", State: model.Done, Topic: "x"}))
+	if len(a.sessions) != 1 || len(a.offline) != 0 {
+		t.Fatalf("sessions %+v offline %v", a.sessions, a.offline)
 	}
-	_, cmd := a.Update(host("h", nil))
-	if cmd == nil || !a.collecting["h"] || a.dirty["h"] {
-		t.Fatal("finished collect did not start exactly one follow-up")
+}
+
+// A host the settings skip is neither listed nor shown as offline.
+func TestSkippedHostIsHidden(t *testing.T) {
+	c := config.Default()
+	c.Hosts.Skip = []string{"Lab"}
+	a := newConfiguredApp(t, c, false)
+	a.Update(host("Lab", nil, model.Session{Host: "Lab", BlockID: "l", State: model.Done}))
+	a.Update(resultMsg(collect.HostResult{Host: "Lab", Err: errors.New("down")}))
+	if len(a.sessions) != 0 || len(a.offline) != 0 {
+		t.Fatalf("sessions %+v offline %v", a.sessions, a.offline)
 	}
-	_, cmd = a.Update(host("h", nil))
-	if cmd != nil || a.collecting["h"] {
-		t.Fatal("collect kept running with nothing new")
+}
+
+// Quitting stops the source and waits for it.
+func TestShutdownStopsSource(t *testing.T) {
+	stopped := make(chan struct{})
+	src := func(ctx context.Context) <-chan collect.HostResult {
+		ch := make(chan collect.HostResult)
+		go func() { <-ctx.Done(); close(stopped); close(ch) }()
+		return ch
+	}
+	a := NewApp(context.Background(), AppConfig{Source: src, AlertPath: "/nonexistent"})
+	a.Init()
+	done := make(chan struct{})
+	go func() { a.Shutdown(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Shutdown hung")
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("source not stopped")
 	}
 }
 
@@ -113,7 +142,7 @@ func TestViewSaysLoadingBeforeFirstCollect(t *testing.T) {
 	if v := a.View(); !strings.Contains(v, "Loading") || strings.Contains(v, "No Claude Code sessions") {
 		t.Fatalf("view before first collect:\n%s", v)
 	}
-	a.Update(allMsg(nil))
+	a.Update(host("", nil))
 	if v := a.View(); strings.Contains(v, "Loading") {
 		t.Fatalf("still loading after collect:\n%s", v)
 	}
@@ -147,37 +176,6 @@ func TestHeaderShowsCountsCompactly(t *testing.T) {
 	}
 }
 
-type countStreamer struct {
-	mu    sync.Mutex
-	hosts []string
-}
-
-func (c *countStreamer) Stream(ctx context.Context, host string) (io.ReadCloser, error) {
-	c.mu.Lock()
-	c.hosts = append(c.hosts, host)
-	c.mu.Unlock()
-	<-ctx.Done()
-	return nil, ctx.Err()
-}
-
-// New or closed sessions don't restart the host's stream: it covers the
-// whole server already.
-func TestAppFollowsEachHostOnce(t *testing.T) {
-	cs := &countStreamer{}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := NewApp(ctx, AppConfig{Runner: &rexcli.FakeRunner{}, Streamer: cs, Timeout: time.Second, AlertPath: "/nonexistent"})
-	a.Update(host("Oracle_Server", []string{"session:A"}))
-	a.Update(host("Oracle_Server", []string{"session:A", "session:B"}))
-	a.Update(host("Oracle_Server", nil))
-	time.Sleep(50 * time.Millisecond)
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	if len(cs.hosts) != 1 {
-		t.Fatalf("streams opened: %v", cs.hosts)
-	}
-}
-
 // The blink timer runs only while some session needs you.
 func TestBlinkRunsOnlyWhileSomeoneNeedsYou(t *testing.T) {
 	a, _ := newTestApp(t)
@@ -203,7 +201,7 @@ func TestBlinkRunsOnlyWhileSomeoneNeedsYou(t *testing.T) {
 func newConfiguredApp(t *testing.T, c config.Config, pick bool) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return NewApp(ctx, AppConfig{Runner: &rexcli.FakeRunner{}, Streamer: idleStreamer{}, Timeout: time.Second,
+	return NewApp(ctx, AppConfig{Source: quietSource, Runner: &rexcli.FakeRunner{},
 		AlertPath: "/nonexistent", Pick: pick, Settings: c})
 }
 
@@ -266,7 +264,7 @@ func TestRReloadsSettings(t *testing.T) {
 func TestLongStatusWraps(t *testing.T) {
 	a := newConfiguredApp(t, config.Default(), false)
 	a.Update(tea.WindowSizeMsg{Width: 24, Height: 30})
-	a.Update(allMsg(nil))
+	a.Update(host("", nil))
 	a.status = "config.toml: toml: line 8 (last key \"list.compact\"): expected value but found \"maybe\" instead"
 	v := ansi.Strip(a.View())
 	if !strings.Contains(v, "maybe") {
@@ -302,8 +300,35 @@ func TestHeaderTitleSetting(t *testing.T) {
 	c := config.Default()
 	c.List.Title = "ops"
 	a := newConfiguredApp(t, c, false)
-	a.Update(allMsg(nil))
+	a.Update(host("", nil))
 	if v := ansi.Strip(a.View()); !strings.HasPrefix(v, " ops") {
 		t.Fatalf("view %q", v)
+	}
+}
+
+// With more sessions than fit, moving down keeps the selected card in view.
+func TestListScrollsToSelection(t *testing.T) {
+	a, _ := newTestApp(t)
+	var ss []model.Session
+	for i := 0; i < 12; i++ {
+		ss = append(ss, model.Session{BlockID: fmt.Sprintf("b%02d", i), State: model.Done, Topic: fmt.Sprintf("topic-%02d", i), Project: "p"})
+	}
+	a.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
+	a.Update(host("", nil, ss...))
+	for i := 0; i < 9; i++ {
+		a.key("down")
+	}
+	v := ansi.Strip(a.View())
+	if len(strings.Split(v, "\n")) > 10 || !strings.Contains(v, a.sessions[9].Topic) || !strings.Contains(v, "▌") {
+		t.Fatalf("selection out of view:\n%s", v)
+	}
+	// Clicks still map to the card drawn on that row.
+	lines := strings.Split(v, "\n")
+	for y, l := range lines {
+		if strings.Contains(l, a.sessions[8].Topic) {
+			if got := a.sessionAt(y); got != 8 {
+				t.Fatalf("row %d maps to %d", y, got)
+			}
+		}
 	}
 }

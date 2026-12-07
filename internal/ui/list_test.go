@@ -188,3 +188,11 @@ func TestApplyColors(t *testing.T) {
 		t.Fatalf("color %v", stateColor[model.Blocked])
 	}
 }
+
+func TestAgeUnderAMinuteIsNow(t *testing.T) {
+	at := fixedNow(t)
+	ss := []model.Session{{BlockID: "a", State: model.Working, Topic: "t", Since: at.Add(-20 * time.Second)}}
+	if p := plain(must(RenderLines(ss, nil, 30, -1))); !strings.HasSuffix(strings.TrimRight(p[0], " "), "now") {
+		t.Fatalf("line %q", p[0])
+	}
+}

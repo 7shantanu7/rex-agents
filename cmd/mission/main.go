@@ -17,6 +17,7 @@ import (
 	"rex-mission-control/internal/config"
 	"rex-mission-control/internal/dock"
 	"rex-mission-control/internal/doctor"
+	"rex-mission-control/internal/hub"
 	"rex-mission-control/internal/jump"
 	"rex-mission-control/internal/live"
 	"rex-mission-control/internal/match"
@@ -76,8 +77,10 @@ func main() {
 		ui.RenderTable(os.Stdout, res, time.Now())
 	case "watch":
 		home, _ := os.UserHomeDir()
+		lead := live.Lead(live.ExecStreamer{}, r, settings.KeepHost, live.LeadOptions{})
 		app := ui.NewApp(ctx, ui.AppConfig{
-			Runner: r, Streamer: live.ExecStreamer{}, Timeout: *timeout, Client: *client, Pick: *pick,
+			Source: func(ctx context.Context) <-chan collect.HostResult { return hub.Start(ctx, hub.Path(), lead) },
+			Runner: r, Client: *client, Pick: *pick,
 			AlertPath: filepath.Join(home, ".config", "rex-mission-control", "alert"),
 			Settings:  settings, SettingsPath: config.Path(),
 		})

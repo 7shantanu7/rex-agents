@@ -2,6 +2,7 @@
 package model
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,12 +25,23 @@ const (
 var labels = [...]string{"needs you", "done", "working", "idle", "error"}
 var marks = [...]string{"▲", "✔", "●", "○", "✖"}
 
-func (s State) Label() string { return labels[s] }
-func (s State) Mark() string  { return marks[s] }
+func (s State) Label() string  { return labels[s] }
+func (s State) Mark() string   { return marks[s] }
 func (s State) String() string { return s.Label() }
 
 // MarshalText makes JSON output use the label.
 func (s State) MarshalText() ([]byte, error) { return []byte(s.Label()), nil }
+
+// UnmarshalText reads a label back, so lists can pass sessions as JSON.
+func (s *State) UnmarshalText(b []byte) error {
+	for st := Blocked; st <= Error; st++ {
+		if st.Label() == string(b) {
+			*s = st
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown state %q", b)
+}
 
 // Session is one Claude Code session in one Rex pane. Host "" is the local server.
 type Session struct {

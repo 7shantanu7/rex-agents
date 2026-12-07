@@ -84,7 +84,11 @@ func RenderLinesOpts(ss []model.Session, offline map[string]error, width, cursor
 		}
 		age := ""
 		if !s.Since.IsZero() && !o.HideAge {
-			age = Age(s.Since, now())
+			if now().Sub(s.Since) < time.Minute {
+				age = "now" // seconds would need a redraw every second
+			} else {
+				age = Age(s.Since, now())
+			}
 		}
 		t := s.Topic
 		if t == "" {

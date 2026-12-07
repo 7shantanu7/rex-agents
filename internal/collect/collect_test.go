@@ -169,3 +169,28 @@ func TestCollectHostFallsBackToProcessFolder(t *testing.T) {
 		t.Fatalf("got dir %q project %q", got[0].Dir, got[0].Project)
 	}
 }
+
+func TestFromSnapshotMatchesCollectHost(t *testing.T) {
+	f := hostFake()
+	want, _ := CollectHost(context.Background(), rexcli.Client{R: f})
+	out, _, _ := snapshotFrom(f, []string{"do"})
+	snap, err := rexcli.ParseSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := FromSnapshot("", snap)
+	if r.Err != nil || len(r.Sessions) != len(want) || r.Sessions[0] != want[0] || len(r.SessionIDs) != 1 {
+		t.Fatalf("got %+v want %+v", r, want)
+	}
+}
+
+// A program can set any title: escape codes and control characters in it
+// must not reach the list, where they would move the cursor or recolor it.
+func TestTitleIsCleaned(t *testing.T) {
+	f := hostFake()
+	f.Responses["block call -b block:C title"] = []byte(`{"title":"\u001b[31mred\u001b[0m\ttab\u0007 ok "}`)
+	got, _ := CollectHost(context.Background(), rexcli.Client{R: f})
+	if len(got) != 1 || got[0].Topic != "red tab ok" {
+		t.Fatalf("topic %q", got[0].Topic)
+	}
+}

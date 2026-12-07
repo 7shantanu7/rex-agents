@@ -195,3 +195,25 @@ func TestSnapshotParsesLuaOutput(t *testing.T) {
 		t.Fatalf("empty records {} not empty: %+v", got[0].Blocks[1])
 	}
 }
+
+func TestParseSnapshotReportsScriptError(t *testing.T) {
+	if _, err := ParseSnapshot([]byte(`{"error":"stream is not attached"}`)); err == nil || !strings.Contains(err.Error(), "not attached") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := ParseSnapshot([]byte(`listening: 7 handlers, every session; Ctrl-C to stop`)); err == nil {
+		t.Fatal("a status line parsed as a snapshot")
+	}
+}
+
+func TestFeedArgsRunOneScriptForEverySession(t *testing.T) {
+	a := FeedArgs("Oracle_Server")
+	if len(a) != 6 || a[0] != "-S" || a[1] != "Oracle_Server" || a[2] != "do" || a[3] != "-e" || a[5] != "--all" {
+		t.Fatalf("args %q", a[:min(len(a), 3)])
+	}
+	if !strings.Contains(a[4], "rex.on(") || !strings.Contains(a[4], "local function snapshot()") {
+		t.Fatal("feed script missing its parts")
+	}
+	if l := FeedArgs(""); l[0] != "do" {
+		t.Fatalf("local args %q", l[0])
+	}
+}
