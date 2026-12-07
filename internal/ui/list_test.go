@@ -29,7 +29,7 @@ func fixedNow(t *testing.T) time.Time {
 	return at
 }
 
-// Each session is a two-line card: mark, project and age, then the topic.
+// Each session is a two-line card: mark, topic and age, then the project, dim.
 func TestCardShowsProjectAgeAndTopic(t *testing.T) {
 	at := fixedNow(t)
 	ss := []model.Session{{BlockID: "b1", State: model.Working, Project: "api", Topic: "Fix login", Since: at.Add(-5 * time.Minute)}}
@@ -38,11 +38,14 @@ func TestCardShowsProjectAgeAndTopic(t *testing.T) {
 	if len(p) != 2 {
 		t.Fatalf("lines %q", p)
 	}
-	if !strings.Contains(p[0], "●") || !strings.Contains(p[0], "api") || !strings.HasSuffix(strings.TrimRight(p[0], " "), "5m") {
+	if !strings.Contains(p[0], "●") || !strings.Contains(p[0], "Fix login") || !strings.HasSuffix(strings.TrimRight(p[0], " "), "5m") {
 		t.Fatalf("first line %q", p[0])
 	}
-	if !strings.Contains(p[1], "Fix login") || strings.Contains(p[1], "api") {
+	if !strings.Contains(p[1], "api") || strings.Contains(p[1], "Fix login") {
 		t.Fatalf("second line %q", p[1])
+	}
+	if !strings.Contains(lines[1], dim.Render("api")) {
+		t.Fatalf("project line is not dim: %q", lines[1])
 	}
 	if idx[0] != "b1" || idx[1] != "b1" {
 		t.Fatalf("idx %v", idx)

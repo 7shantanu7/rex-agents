@@ -5,17 +5,17 @@ Every Claude Code session you run in [Rex](https://rex.superlogical.com), on eve
 ```
  mission         ▲1 ✔2 ●1
 ─────────────────────────
-▌ ▲ api               2m
-▌   Fix the login redirect
+▌ ▲ Fix the login redi… 2m
+▌   api
 
-  ✔ web @Oracle_Server 9m
-    Add dark mode
+  ✔ Add dark mode       9m
+    web @Oracle_Server
 
-  ✔ resume            14m
-    Tailor resume for Stripe
+  ✔ Tailor resume for… 14m
+    resume
 
-  ● infra             1m
-    Bump Terraform providers
+  ● Bump Terraform pro… 1m
+    infra
 ```
 
 ## Install
