@@ -2,9 +2,9 @@
 
 Every Claude Code session you run in [Rex](https://www.superlogical.com/rex), on every machine Rex is connected to, in one list. It shows which sessions need you, which are done, and which are still working. Press Enter or click a line and the Rex app takes you there.
 
-**Website and demo video:** https://7shantanu7.github.io/rex-agents/
+![mission in Rex: four Claude Code sessions doing real work, with the live agents list docked on the right](assets/demo.gif)
 
-[![mission docked in Rex: four Claude Code sessions and the live agents list](https://7shantanu7.github.io/rex-agents/media/poster.png)](https://7shantanu7.github.io/rex-agents/)
+Full-quality video: [assets/demo.mp4](assets/demo.mp4). Website: https://7shantanu7.github.io/rex-agents/
 
 ## Install
 
@@ -36,6 +36,8 @@ Then run `mission doctor`.
 | `mission version` | Print the version. |
 
 Cmd+Shift+M opens the picker anywhere in Rex, as a narrow column beside the current pane. The command palette also includes "Mission: Pick Session", "Mission: Jump to Next Waiting Session", "Mission: Open List in Every Tab", "Mission: Close List in Every Tab", and "Mission: Toggle List in Every Tab". To change keys, put `MISSION_KEY = "cmd+shift+j"` (or `false` for no key) or `MISSION_NEXT_KEY = "cmd+shift+n"` in `init.lua` above the rex-mission-control line.
+
+<img src="assets/list.png" width="310" alt="The agents list: one session asking a question, two done, three working">
 
 | Mark | State | Meaning |
 | --- | --- | --- |
